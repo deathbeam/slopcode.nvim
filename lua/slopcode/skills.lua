@@ -2,7 +2,7 @@
 
 local M = {}
 
-local async = require('async')
+local async = vim.async
 local system = async.wrap(3, vim.system)
 local fs = require('slopcode.utils.fs')
 local text = require('slopcode.utils.text')

@@ -1,5 +1,5 @@
 *slopcode.txt*
-                                 For NVIM v0.12.3    Last change: 2026 June 11
+                                 For NVIM nightly    Last change: 2026 June 11
 
 ==============================================================================
 Table of Contents                                 *slopcode-table-of-contents*
@@ -34,11 +34,10 @@ WHY                                                             *slopcode-why*
 
 HOW                                                             *slopcode-how*
 
-needs neovim 0.12.3+, curl, lynx, ripgrep and ast-grep.
+needs neovim 0.13+ (nightly), curl, lynx, ripgrep and ast-grep.
 
 >lua
     vim.pack.add({
-      'https://github.com/lewis6991/async.nvim', -- pls merge async to core already thx
       'https://github.com/deathbeam/slopcode.nvim'
     })
 <

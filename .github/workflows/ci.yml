@@ -31,7 +31,7 @@ jobs:
               uses: rhysd/action-setup-vim@v1
               with:
                   neovim: true
-                  version: stable
+                  version: nightly
             - name: Install ripgrep
               run: sudo apt-get update && sudo apt-get install -y ripgrep
             - name: Install ast-grep
@@ -54,7 +54,7 @@ jobs:
           with:
             vimdoc: slopcode
             dedupsubheadings: false
-            version: "NVIM v0.12.3"
+            version: "NVIM nightly"
         - uses: stefanzweifel/git-auto-commit-action@v5
           with:
             commit_message: "chore(doc): auto generate docs"

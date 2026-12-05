@@ -2,7 +2,7 @@
 
 local M = {}
 
-local async = require('async')
+local async = vim.async
 
 --- Yield from fast events so vim.fn/vim.api calls are safe.
 function M.sync()

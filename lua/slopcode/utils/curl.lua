@@ -2,7 +2,7 @@
 
 local M = {}
 
-local async = require('async')
+local async = vim.async
 
 --- Write content to a temporary file and return its path.
 --- @param content string

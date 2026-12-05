@@ -2,7 +2,7 @@
 
 local M = {}
 
-local async = require('async')
+local async = vim.async
 local renderer = require('slopcode.renderer')
 local agent = require('slopcode.agent')
 local catalog = require('slopcode.catalog')

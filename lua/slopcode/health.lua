@@ -24,21 +24,14 @@ local function run_command(executable, command)
     end
 end
 
----@param lib_name string
----@return boolean
-local function lualib_installed(lib_name)
-    local res, _ = pcall(require, lib_name)
-    return res
-end
-
 function M.check()
     start('slopcode [core]')
 
     local vim_version = vim.trim(vim.api.nvim_exec2('version', { output = true }).output)
-    if vim.fn.has('nvim-0.12.0') == 1 then
+    if vim.fn.has('nvim-0.13.0') == 1 then
         ok('nvim: ' .. vim_version)
     else
-        error('nvim: unsupported, please upgrade to 0.12.0 or later. See "https://neovim.io/".')
+        error('nvim: unsupported, please upgrade to 0.13.0 or later. See "https://neovim.io/".')
     end
 
     local testfile = os.tmpname()
@@ -85,10 +78,10 @@ function M.check()
 
     start('slopcode [dependencies]')
 
-    if lualib_installed('async') then
-        ok('async: installed')
+    if vim.async then
+        ok('vim.async: available')
     else
-        error('async: missing, required for async jobs. Install "lewis6991/async.nvim" plugin.')
+        error('vim.async: missing, required for async jobs. Upgrade to Neovim nightly (0.13+).')
     end
 
     local select_source = debug.getinfo(vim.ui.select).source

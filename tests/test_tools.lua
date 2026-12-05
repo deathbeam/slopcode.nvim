@@ -18,7 +18,7 @@ end
 local function run_handler(tool_name, args)
     local code = string.format(
         [[
-        local async = require('async')
+        local async = vim.async
         local config = require('slopcode.config')
         local tool = config.tools["%s"]
         local handler = tool and tool.handler

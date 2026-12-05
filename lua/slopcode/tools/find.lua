@@ -1,6 +1,6 @@
 -- SPDX-License-Identifier: MIT
 
-local async = require('async')
+local async = vim.async
 local text = require('slopcode.utils.text')
 local system = async.wrap(3, vim.system)
 

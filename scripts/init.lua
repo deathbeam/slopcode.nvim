@@ -8,7 +8,6 @@ vim.opt.runtimepath:append(vim.fn.getcwd())
 
 for name, url in pairs({
     ['mini.test'] = 'https://github.com/nvim-mini/mini.test',
-    ['async.nvim'] = 'https://github.com/lewis6991/async.nvim',
 }) do
     local install_path = vim.fn.fnamemodify('.deps/' .. name, ':p')
     if vim.fn.isdirectory(install_path) == 0 then

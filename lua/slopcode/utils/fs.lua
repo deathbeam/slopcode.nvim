@@ -1,6 +1,6 @@
 -- SPDX-License-Identifier: MIT
 
-local async = require('async')
+local async = vim.async
 
 --- Wrap a libuv callback-style function into an async function.
 --- @param argc integer  Position of the callback argument

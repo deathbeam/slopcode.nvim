@@ -2,7 +2,7 @@
 
 local M = {}
 
-local async = require('async')
+local async = vim.async
 local buf = require('vim._core.stringbuffer')
 
 --- Parse SSE event data into a list of JSON objects.

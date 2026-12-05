@@ -7,7 +7,7 @@ local M = {}
 local config = require('slopcode.config')
 local catalog = require('slopcode.catalog')
 local api = require('slopcode.api')
-local async = require('async')
+local async = vim.async
 local prompt = require('slopcode.prompt')
 local memory = require('slopcode.memory')
 local events = require('slopcode.events')
@@ -50,7 +50,9 @@ local function execute_tools(tool_calls)
 
         local tool = config.tools[name]
         local handler = tool and tool.handler
-        tasks[i] = async.run(function()
+        -- detach: a child that fails before the iter loop awaits it would also
+        -- fail the agent task (core structured concurrency)
+        local task = async.run(function()
             if not handler then
                 return 'Error: unknown tool: ' .. name
             end
@@ -65,6 +67,7 @@ local function execute_tools(tool_calls)
             end
             return result or ''
         end)
+        tasks[i] = task:detach()
     end
 
     _tasks = tasks
@@ -75,7 +78,7 @@ local function execute_tools(tool_calls)
     local results = {}
     local ok = pcall(function()
         for task in async.iter(tasks) do
-            local ok_t, val = pcall(async.await, task)
+            local ok_t, val = async.pawait(task)
             local idx = task_to_idx[task]
             if idx then
                 results[idx] = ok_t and { val } or {}
