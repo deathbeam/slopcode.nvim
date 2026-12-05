@@ -1,5 +1,5 @@
 *slopcode.txt*
-                                 For NVIM nightly    Last change: 2026 June 11
+                             For NVIM nightly    Last change: 2026 December 05
 
 ==============================================================================
 Table of Contents                                 *slopcode-table-of-contents*
@@ -58,7 +58,7 @@ CONFIGURATION                                         *slopcode-configuration*
 
 >lua
     local config = require('slopcode.config')
-    
+
     config.model = 'ollama-cloud/glm-5.1' -- default model
     config.window.layout = 'vertical'     -- 'vertical' | 'horizontal' | 'float' | 'replace'
 <
