@@ -5,7 +5,10 @@ if vim.g.loaded_slopcode then
 end
 vim.g.loaded_slopcode = 1
 
-vim.treesitter.language.register('markdown', 'slopcode')
+local parser = vim.api.nvim_get_runtime_file('parser/markdown.*', false)[1]
+if parser then
+    vim.treesitter.language.add('slopcode', { path = parser, symbol_name = 'markdown' })
+end
 
 vim.api.nvim_create_user_command('Slopcode', function(opts)
     local slop = require('slopcode')
