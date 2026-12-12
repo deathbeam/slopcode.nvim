@@ -4,10 +4,6 @@
 
 local child = MiniTest.new_child_neovim()
 
------------------------------------------------------------------------
--- Helpers
------------------------------------------------------------------------
-
 local function load_status()
     child.lua([[require('slopcode.status')]])
 end
@@ -15,10 +11,6 @@ end
 local function resolve()
     return child.lua_get([[require('slopcode.status').resolve()]])
 end
-
------------------------------------------------------------------------
--- Setup / Teardown
------------------------------------------------------------------------
 
 before_each(function()
     child.restart({ '-u', 'scripts/init.lua' })
@@ -32,10 +24,6 @@ end)
 after_each(function()
     child.stop()
 end)
-
------------------------------------------------------------------------
--- Tests
------------------------------------------------------------------------
 
 describe('status.attach', function()
     it('sets winbar to %! expression', function()

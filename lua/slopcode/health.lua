@@ -55,11 +55,21 @@ function M.check()
 
     start('slopcode [commands]')
 
-    local curl_version = run_command('curl', '--version')
-    if curl_version == false then
-        error('curl: missing, required for API requests. See "https://curl.se/".')
+    local config = require('slopcode.config')
+    local python = type(config.python) == 'string' and config.python ~= '' and config.python or 'python3'
+    local python_version = run_command(python, '--version')
+    if python_version == false then
+        error(python .. ': missing, required for the litellm sidecar (config.python).')
     else
-        ok('curl: ' .. curl_version)
+        ok(python .. ': ' .. python_version)
+        local ok_llm, out = pcall(vim.fn.system, { python, '-c', 'import litellm; print(litellm.__version__)' })
+        if not ok_llm or vim.v.shell_error ~= 0 then
+            error(
+                'litellm: not importable by ' .. python .. '. Install it with: ' .. python .. ' -m pip install litellm'
+            )
+        else
+            ok('litellm: ' .. vim.trim(out))
+        end
     end
 
     local rg_version = run_command('rg', '--version')

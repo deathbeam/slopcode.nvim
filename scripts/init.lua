@@ -5,6 +5,9 @@
 -- in test files (child.restart({ "-u", "scripts/init.lua" }))
 
 vim.opt.runtimepath:append(vim.fn.getcwd())
+-- Children must not auto-load plugin/slopcode.lua (it registers the built-in
+-- extensions at startup); tests source it explicitly where they need it.
+vim.o.loadplugins = false
 
 for name, url in pairs({
     ['mini.test'] = 'https://github.com/nvim-mini/mini.test',

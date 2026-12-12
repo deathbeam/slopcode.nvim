@@ -1,17 +1,6 @@
 -- SPDX-License-Identifier: MIT
 
--- Project-specific test runner for mini.test
--- Sourced automatically by MiniTest.run() (via config.script_path)
---
--- Handles:
---   - Adding project root + dependencies to runtimepath
---   - Cloning dependencies into .deps/ if missing
---   - Setting up _G.test_rtp_args for child Neovim processes
---   - Collecting and executing tests
-
------------------------------------------------------------------------
--- Runtimepath + dependencies
------------------------------------------------------------------------
+-- mini.test runner. Runtimepath and .deps setup lives in scripts/init.lua.
 
 vim.opt.runtimepath:append(vim.fn.getcwd())
 require('scripts/init')

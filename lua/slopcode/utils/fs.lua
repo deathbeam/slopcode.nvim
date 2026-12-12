@@ -11,11 +11,15 @@ local function wrap_uv(argc, fn)
         local args = { ... }
         local ok, val = async.await(function(resolve)
             args[argc] = function(err, ...)
-                if err then
-                    resolve(false, err)
-                else
-                    resolve(true, ...)
-                end
+                local packed = { n = select('#', ...), ... }
+                -- libuv callbacks run in a fast event; resume awaiters on the main loop.
+                vim.schedule(function()
+                    if err then
+                        resolve(false, err)
+                    else
+                        resolve(true, unpack(packed, 1, packed.n))
+                    end
+                end)
             end
             fn(unpack(args, 1, argc))
         end)

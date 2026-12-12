@@ -45,6 +45,11 @@ local function message_to_xml(msg)
     if content ~= '' then
         lines[#lines + 1] = '    <content>' .. text.xml_escape(content) .. '</content>'
     end
+    if msg.thinking_blocks then
+        lines[#lines + 1] = '    <thinking_blocks>'
+            .. text.xml_escape(vim.json.encode(msg.thinking_blocks))
+            .. '</thinking_blocks>'
+    end
 
     lines[#lines + 1] = '  </' .. role .. '>'
     return lines
