@@ -1,11 +1,12 @@
 -- SPDX-License-Identifier: MIT
 
-local M = {}
-
 local async = vim.async
 local system = async.wrap(3, vim.system)
 local fs = require('slopcode.utils.fs')
 local text = require('slopcode.utils.text')
+
+--- @type string[]
+local opts = { paths = { '.agents/skills', '~/.agents/skills' } }
 
 --- @type table?
 local _cached = nil
@@ -151,12 +152,12 @@ end
 
 --- @async
 --- @return {name: string, description: string, license: string?, compatibility: string?, path: string, content: string}[]
-function M.build()
+local function build()
     if _cached then
         return _cached
     end
 
-    local paths = require('slopcode.config').skills or {}
+    local paths = opts.paths
     local seen = {}
     for _, path in ipairs(paths) do
         seen[vim.fs.abspath(vim.fs.normalize(path))] = true
@@ -211,8 +212,58 @@ function M.build()
     return _cached
 end
 
-function M.invalidate()
-    _cached = nil
+--- @async
+--- @return string
+local function section()
+    local skill_files = build()
+    if #skill_files == 0 then
+        return ''
+    end
+    local lines = {
+        'The following skills provide specialized instructions for specific tasks.',
+        "Use the read tool when available, otherwise bash, to load a skill's file when the task matches its description.",
+        'When a skill file references a relative path, resolve it against the skill directory',
+        '(parent of SKILL.md) and use that absolute path in tool commands.',
+        'When /skill_name is used, treat it as skill activation and load the corresponding skill file.',
+        '',
+        '<available_skills>',
+    }
+    for _, skill in ipairs(skill_files) do
+        lines[#lines + 1] = '  <skill>'
+        lines[#lines + 1] = '    <name>' .. text.xml_escape(skill.name) .. '</name>'
+        lines[#lines + 1] = '    <description>' .. text.xml_escape(skill.description) .. '</description>'
+        lines[#lines + 1] = '    <location>' .. text.xml_escape(skill.path) .. '</location>'
+        lines[#lines + 1] = '  </skill>'
+    end
+    lines[#lines + 1] = '</available_skills>'
+    return table.concat(lines, '\n')
 end
 
-return M
+local function before_turn(ctx)
+    ctx.section('skills', section())
+end
+
+--- @param ctx { query: string, items: table[] }
+local function slash_completion(ctx)
+    for _, skill in ipairs(build()) do
+        local name = skill.name or ''
+        if ctx.query == '' or name:lower():find(ctx.query:lower(), 1, true) then
+            ctx.items[#ctx.items + 1] = {
+                word = '/' .. name,
+                info = skill.description or '',
+                abbr = name,
+                kind = 'skill',
+            }
+        end
+    end
+end
+
+return {
+    setup = function(user_opts)
+        opts = vim.tbl_extend('force', opts, user_opts or {})
+        _cached = nil
+        local events = require('slopcode.events')
+        events.on('before_turn', before_turn)
+        events.on('slash_completion', slash_completion)
+    end,
+}

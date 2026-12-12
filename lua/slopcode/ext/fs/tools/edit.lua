@@ -1,6 +1,6 @@
 -- SPDX-License-Identifier: MIT
 
-local anchors = require('slopcode.anchors')
+local anchors = require('slopcode.ext.fs.anchors')
 local fs = require('slopcode.utils.fs')
 local vim_utils = require('slopcode.utils.vim')
 

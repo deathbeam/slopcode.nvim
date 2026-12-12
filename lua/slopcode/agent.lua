@@ -9,7 +9,6 @@ local catalog = require('slopcode.catalog')
 local api = require('slopcode.api')
 local async = vim.async
 local prompt = require('slopcode.prompt')
-local memory = require('slopcode.memory')
 local events = require('slopcode.events')
 local text = require('slopcode.utils.text')
 local sync = require('slopcode.utils.vim').sync
@@ -113,23 +112,22 @@ local function push_message_events(msg)
     local meta = msg._meta or {}
 
     if msg.role == 'user' then
-        events.push({ type = 'user_message', content = msg.content })
+        events.enqueue('user_message', { content = msg.content })
     elseif msg.role == 'assistant' then
-        events.push({ type = 'stream_start', quiet = true })
+        events.enqueue('stream_start', { quiet = true })
         if meta.reasoning and meta.reasoning ~= '' then
-            events.push({ type = 'reasoning_start', quiet = config.hide_reasoning })
-            events.push({ type = 'reasoning_delta', content = meta.reasoning, quiet = config.hide_reasoning })
-            events.push({ type = 'reasoning_end', quiet = config.hide_reasoning })
+            events.enqueue('reasoning_start', { quiet = config.hide_reasoning })
+            events.enqueue('reasoning_delta', { content = meta.reasoning, quiet = config.hide_reasoning })
+            events.enqueue('reasoning_end', { quiet = config.hide_reasoning })
         end
         if msg.content and msg.content ~= '' then
-            events.push({ type = 'content_start' })
-            events.push({ type = 'content_delta', content = msg.content })
-            events.push({ type = 'content_end' })
+            events.enqueue('content_start', {})
+            events.enqueue('content_delta', { content = msg.content })
+            events.enqueue('content_end', {})
         end
-        events.push({ type = 'stream_end', quiet = true })
+        events.enqueue('stream_end', { quiet = true })
     elseif msg.role == 'tool' then
-        events.push({
-            type = 'tool_result',
+        events.enqueue('tool_result', {
             content = msg.content,
             name = meta.name,
             label = meta.label,
@@ -140,12 +138,12 @@ end
 
 --- @async
 --- Stream one turn from the API.
---- @param session_id string
 --- @param model table
 --- @param parser table
+--- @param system string
 --- @return table result
-local function stream_turn(session_id, model, parser)
-    local api_messages = { { role = 'system', content = prompt.build() or '' } }
+local function stream_turn(model, parser, system)
+    local api_messages = { { role = 'system', content = system } }
     for _, msg in ipairs(_messages) do
         local m = {}
         for k, v in pairs(msg) do
@@ -168,10 +166,9 @@ local function stream_turn(session_id, model, parser)
         }
     end
 
-    events.push({ type = 'stream_start' })
+    events.enqueue('stream_start', {})
 
     local r = api.stream(api_messages, tools, {
-        session_id = session_id,
         temperature = config.temperature,
         max_tokens = config.clamp_output_tokens,
         reasoning_effort = config.reasoning_effort,
@@ -185,35 +182,35 @@ local function stream_turn(session_id, model, parser)
                 in_reasoning = true
 
                 if in_content then
-                    events.push({ type = 'content_end' })
+                    events.enqueue('content_end', {})
                     in_content = false
                 end
 
-                events.push({ type = 'reasoning_start', quiet = config.hide_reasoning })
+                events.enqueue('reasoning_start', { quiet = config.hide_reasoning })
             end
 
-            events.push({ type = 'reasoning_delta', content = chunk, quiet = config.hide_reasoning })
+            events.enqueue('reasoning_delta', { content = chunk, quiet = config.hide_reasoning })
         end,
         on_content = function(chunk)
             if not in_content then
                 in_content = true
 
                 if in_reasoning then
-                    events.push({ type = 'reasoning_end', quiet = config.hide_reasoning })
+                    events.enqueue('reasoning_end', { quiet = config.hide_reasoning })
                     in_reasoning = false
                 end
 
-                events.push({ type = 'content_start' })
+                events.enqueue('content_start', {})
             end
 
-            events.push({ type = 'content_delta', content = chunk })
+            events.enqueue('content_delta', { content = chunk })
         end,
     })
 
     if in_content then
-        events.push({ type = 'content_end' })
+        events.enqueue('content_end', {})
     elseif in_reasoning then
-        events.push({ type = 'reasoning_end', quiet = config.hide_reasoning })
+        events.enqueue('reasoning_end', { quiet = config.hide_reasoning })
     end
 
     _cancel_fn = nil
@@ -226,12 +223,7 @@ local function stream_turn(session_id, model, parser)
         _usage.cache_write = _usage.cache_write + (r.usage.cache_creation_input_tokens or r.usage.cache_write or 0)
     end
 
-    events.push({
-        type = 'stream_end',
-        result = r,
-        error = r.error,
-        aborted = r.aborted,
-    })
+    events.enqueue('stream_end', { result = r, error = r.error, aborted = r.aborted })
 
     return r
 end
@@ -270,10 +262,8 @@ function M.reset()
     for k in pairs(_usage) do
         _usage[k] = 0
     end
-
-    prompt.invalidate()
-    events.push({ type = 'clear' })
-    events.push({ type = 'status', content = 'Conversation reset' })
+    events.enqueue('clear', {})
+    events.enqueue('status', { content = 'Conversation reset' })
     events.drain()
 end
 
@@ -281,7 +271,7 @@ end
 --- @param text string
 function M.push(text)
     _queue[#_queue + 1] = text
-    events.push({ type = 'user_message', content = text, quiet = true })
+    events.enqueue('user_message', { content = text, quiet = true })
 end
 
 --- Drain and return all queued messages.
@@ -293,7 +283,7 @@ function M.drain()
 end
 
 --- @async
---- Core agent loop: compact → stream → tool_calls → repeat.
+--- Core agent loop: hooks → stream → tool_calls → repeat.
 --- Checks for queued messages between turns.
 --- @param user_text string
 function M.run(user_text)
@@ -301,73 +291,92 @@ function M.run(user_text)
         _session_id = text.uuid()
     end
 
-    events.push({ type = 'agent_start', session_id = _session_id })
+    events.enqueue('agent_start', { session_id = _session_id })
     _running = true
 
     local model, parser = catalog.model()
     if not model or not parser then
-        events.push({
-            type = 'status',
-            content = 'Error: No model/parser for: ' .. config.model,
-        })
-        events.push({ type = 'stream_end' })
-        events.push({ type = 'agent_end' })
+        events.enqueue('status', { content = 'Error: No model/parser for: ' .. config.model })
+        events.enqueue('stream_end', {})
+        events.enqueue('agent_end', {})
         _running = false
         return
     end
 
     _messages[#_messages + 1] = { role = 'user', content = user_text }
-    events.push({ type = 'user_message', content = user_text, quiet = true })
+    events.enqueue('user_message', { content = user_text, quiet = true })
 
     local ok, err = pcall(function()
         while true do
-            -- Compact history
-            if memory.should_compact(_messages, model.contextWindow) then
-                events.push({ type = 'status', content = 'Compacting context...' })
-                _messages = memory.compact(_messages, { model = model, parser = parser })
+            -- Run before_turn hooks
+            local ctx = {
+                messages = _messages,
+                sections = { { name = 'base', text = config.system_prompt } },
+                model = model,
+                parser = parser,
+                session_id = _session_id,
+                push = events.enqueue,
+            }
+            ctx.section = function(name, text)
+                local sections = ctx.sections
+                for i, section in ipairs(sections) do
+                    if section.name == name then
+                        if text == '' then
+                            table.remove(sections, i)
+                        else
+                            section.text = text
+                        end
+                        return
+                    end
+                end
+                if text ~= '' then
+                    sections[#sections + 1] = { name = name, text = text }
+                end
+            end
+            events.emit('before_turn', ctx)
+            if type(ctx.messages) ~= 'table' then
+                events.enqueue('status', {
+                    content = 'Hook error (before_turn): messages must be a table',
+                })
+            elseif ctx.messages ~= _messages then
+                _messages = ctx.messages
                 _session_id = text.uuid()
-
-                events.push({ type = 'clear' })
+                events.enqueue('clear', {})
                 for _, msg in ipairs(_messages) do
                     push_message_events(msg)
                 end
-                events.push({ type = 'status', content = 'Context compacted' })
             end
 
             -- Inject queued messages
             local queued = M.drain()
             for _, text in ipairs(queued) do
                 _messages[#_messages + 1] = { role = 'user', content = text }
-                events.push({ type = 'user_message', content = text })
+                events.enqueue('user_message', { content = text })
             end
 
             -- Stream one turn
-            local result = stream_turn(_session_id, model, parser)
+            local result = stream_turn(model, parser, prompt.build(ctx.sections))
 
             -- Update usage
-            events.push({
-                type = 'usage',
+            events.enqueue('usage', {
                 requests = _usage.requests,
                 input = _usage.input,
                 output = _usage.output,
                 cache_read = _usage.cache_read,
                 cache_write = _usage.cache_write,
-                pct = model.contextWindow and (memory.estimate(_messages) / model.contextWindow * 100) or 0,
+                pct = model.contextWindow and (text.estimate(_messages) / model.contextWindow * 100) or 0,
                 window = model.contextWindow,
             })
 
             -- Handle result
             if result.aborted then
                 -- we aborted, done
-                events.push({ type = 'status', content = 'Aborted' })
+                events.enqueue('status', { content = 'Aborted' })
                 sessions.save(_messages, _session_id)
                 return
             elseif result.error then
                 -- error, we are done
-                events.push({
-                    type = 'status',
-                    content = 'Error: ' .. tostring(result.error),
-                })
+                events.enqueue('status', { content = 'Error: ' .. tostring(result.error) })
                 sessions.save(_messages, _session_id)
                 return
             elseif result.tool_calls and #result.tool_calls > 0 then
@@ -380,13 +389,10 @@ function M.run(user_text)
                 }
 
                 for _, tr in ipairs(execute_tools(result.tool_calls)) do
-                    events.push({
-                        type = 'tool_result',
-                        name = tr.name,
-                        label = tr.label,
-                        args = tr.args,
-                        content = tr.content,
-                    })
+                    events.enqueue(
+                        'tool_result',
+                        { name = tr.name, label = tr.label, args = tr.args, content = tr.content }
+                    )
 
                     _messages[#_messages + 1] = {
                         role = 'tool',
@@ -403,10 +409,7 @@ function M.run(user_text)
                 sessions.save(_messages, _session_id)
             elseif result.finish_reason == 'incomplete' then
                 -- try again
-                events.push({
-                    type = 'status',
-                    content = 'Stream ended unexpectedly, retrying...',
-                })
+                events.enqueue('status', { content = 'Stream ended unexpectedly, retrying...' })
             else
                 -- store response message
                 _messages[#_messages + 1] = {
@@ -424,17 +427,17 @@ function M.run(user_text)
                 end
                 for _, text in ipairs(late) do
                     _messages[#_messages + 1] = { role = 'user', content = text }
-                    events.push({ type = 'user_message', content = text })
+                    events.enqueue('user_message', { content = text })
                 end
             end
         end
     end)
 
     if not ok then
-        events.push({ type = 'status', content = 'Error: ' .. tostring(err) })
+        events.enqueue('status', { content = 'Error: ' .. tostring(err) })
     end
 
-    events.push({ type = 'agent_end' })
+    events.enqueue('agent_end', {})
     _running = false
 end
 

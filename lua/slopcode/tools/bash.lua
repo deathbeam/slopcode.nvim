@@ -8,7 +8,7 @@ return {
     promptSnippet = 'Execute a bash command',
 
     promptGuidelines = {
-        'Prefer grep/find/ls tools over bash for file exploration (faster, respects .gitignore)',
+        'Prefer grep/find/ls tools when available, otherwise bash, for file exploration (faster, respects .gitignore)',
     },
 
     description = 'Execute a bash command and return its output. Optionally provide a timeout in seconds.',

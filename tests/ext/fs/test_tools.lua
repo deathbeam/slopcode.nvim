@@ -3,7 +3,7 @@
 --- Tests for slopcode tool handlers
 
 local child = MiniTest.new_child_neovim()
-local anchors = require('slopcode.anchors')
+local anchors = require('slopcode.ext.fs.anchors')
 
 -----------------------------------------------------------------------
 -- Helpers
@@ -16,11 +16,23 @@ end
 --- Run a tool handler inside async.run + pcall
 --- Returns: ok, result  (ok from pcall, result is the handler return or error string)
 local function run_handler(tool_name, args)
+    local mod = ({ bash = 'slopcode.tools.bash', vim = 'slopcode.ext.vim', fetch = 'slopcode.ext.web' })[tool_name]
+        or 'slopcode.ext.fs.tools.' .. tool_name
+    -- vim/fetch expose only setup(); their tool tables land in config.tools.
+    local tool_code
+    if tool_name == 'vim' or tool_name == 'fetch' then
+        tool_code = string.format(
+            "require('slopcode.ext.%s').setup()\nlocal tool = require('slopcode.config').tools.%s",
+            tool_name,
+            tool_name
+        )
+    else
+        tool_code = string.format('local tool = require("%s")', mod)
+    end
     local code = string.format(
         [[
         local async = vim.async
-        local config = require('slopcode.config')
-        local tool = config.tools["%s"]
+        %s
         local handler = tool and tool.handler
         local args = %s
         local task = async.run(function()
@@ -30,7 +42,7 @@ local function run_handler(tool_name, args)
         local ok, result = task:wait()
         return { ok = ok, result = result }
     ]],
-        tool_name,
+        tool_code,
         vim.inspect(args)
     )
     local ret = child.lua(code)
@@ -231,39 +243,6 @@ describe('ls tool', function()
 end)
 
 -----------------------------------------------------------------------
--- Tests: bash tool
------------------------------------------------------------------------
-
-describe('bash tool', function()
-    it('executes a command and returns output', function()
-        load_config()
-        local ok, result = run_handler('bash', { command = 'echo hello' })
-        MiniTest.expect.equality(ok, true)
-        MiniTest.expect.no_equality(result:find('^hello'), nil)
-    end)
-
-    it('returns error with exit code on failure', function()
-        load_config()
-        local ok, result = run_handler('bash', { command = 'exit 42' })
-        MiniTest.expect.equality(ok, false)
-        MiniTest.expect.no_equality(result:find('exit 42'), nil)
-    end)
-end)
-
------------------------------------------------------------------------
--- Tests: vim tool
------------------------------------------------------------------------
-
-describe('vim tool', function()
-    it('executes a vim command and returns output', function()
-        load_config()
-        local ok, result = run_handler('vim', { command = "echo 'hi'" })
-        MiniTest.expect.equality(ok, true)
-        MiniTest.expect.no_equality(result:find('hi'), nil)
-    end)
-end)
-
------------------------------------------------------------------------
 -- Tests: grep tool
 -----------------------------------------------------------------------
 
@@ -329,177 +308,5 @@ describe('find tool', function()
         })
         MiniTest.expect.equality(ok, false)
         MiniTest.expect.no_equality(result:find('not found'), nil)
-    end)
-end)
-
------------------------------------------------------------------------
--- Tests: ast_grep tool
------------------------------------------------------------------------
-
-describe('ast_grep tool', function()
-    it('finds AST matches with anchors', function()
-        load_config()
-        child.lua("vim.fn.mkdir('/tmp/slopcode_test_ast_grep', 'p')")
-        write_temp(
-            '/tmp/slopcode_test_ast_grep/test.lua',
-            [[local x = require('foo')
-local y = 42]]
-        )
-        local ok, result = run_handler('ast_grep', {
-            pattern = 'local $X = require($MOD)',
-            lang = 'lua',
-            path = '/tmp/slopcode_test_ast_grep',
-        })
-        MiniTest.expect.equality(ok, true)
-        MiniTest.expect.no_equality(result:find('foo'), nil)
-        MiniTest.expect.no_equality(result:find('require'), nil)
-        MiniTest.expect.no_equality(result:find('%$X'), nil)
-    end)
-
-    it('captures metavariable values in output', function()
-        load_config()
-        child.lua("vim.fn.mkdir('/tmp/slopcode_test_ast_grep3', 'p')")
-        write_temp('/tmp/slopcode_test_ast_grep3/test.lua', "local myvar = require('mymod')")
-        local ok, result = run_handler('ast_grep', {
-            pattern = 'local $X = require($MOD)',
-            lang = 'lua',
-            path = '/tmp/slopcode_test_ast_grep3',
-        })
-        MiniTest.expect.equality(ok, true)
-        -- Should show captured metavar values
-        MiniTest.expect.no_equality(result:find('myvar'), nil)
-        MiniTest.expect.no_equality(result:find('mymod'), nil)
-    end)
-
-    it('errors when pattern is empty', function()
-        load_config()
-        local ok, result = run_handler('ast_grep', {
-            pattern = '',
-        })
-        MiniTest.expect.equality(ok, false)
-        MiniTest.expect.no_equality(result:find('pattern is required'), nil)
-    end)
-
-    it('returns no matches message when nothing found', function()
-        load_config()
-        child.lua("vim.fn.mkdir('/tmp/slopcode_test_ast_grep2', 'p')")
-        write_temp('/tmp/slopcode_test_ast_grep2/test.lua', 'local x = 1')
-        local ok, result = run_handler('ast_grep', {
-            pattern = 'function $NAME($$$PARAMS)',
-            lang = 'lua',
-            path = '/tmp/slopcode_test_ast_grep2',
-        })
-        MiniTest.expect.equality(ok, true)
-        MiniTest.expect.no_equality(result:find('No matches'), nil)
-    end)
-
-    it('errors when ast-grep is missing', function()
-        load_config()
-        -- Temporarily rename ast-grep binary to simulate missing
-        local ok, result = run_handler('ast_grep', {})
-        MiniTest.expect.equality(ok, false)
-    end)
-end)
-
------------------------------------------------------------------------
--- Tests: ast_edit tool
------------------------------------------------------------------------
-
-describe('ast_edit tool', function()
-    it('applies AST rewrite to file', function()
-        load_config()
-        child.lua("vim.fn.mkdir('/tmp/slopcode_test_ast_edit', 'p')")
-        child.lua(
-            "vim.fn.writefile({'local x = require(\"foo\")', 'local y = require(\"bar\")'}, '/tmp/slopcode_test_ast_edit/test.lua')"
-        )
-        local ok, result = run_handler('ast_edit', {
-            pattern = 'local $X = require($MOD)',
-            rewrite = 'local $X = require_cached($MOD)',
-            lang = 'lua',
-            path = '/tmp/slopcode_test_ast_edit',
-        })
-        MiniTest.expect.equality(ok, true)
-        MiniTest.expect.no_equality(result:find('Applied 2'), nil)
-        MiniTest.expect.no_equality(result:find('replacement'), nil)
-        local content = child.lua_get("table.concat(vim.fn.readfile('/tmp/slopcode_test_ast_edit/test.lua'), '\\n')")
-        MiniTest.expect.no_equality(content:find('require_cached'), nil)
-        MiniTest.expect.equality(content:find('require%(', 1, true), nil)
-    end)
-
-    it('errors when pattern is empty', function()
-        load_config()
-        local ok, result = run_handler('ast_edit', {
-            pattern = '',
-            rewrite = 'foo',
-        })
-        MiniTest.expect.equality(ok, false)
-        MiniTest.expect.no_equality(result:find('pattern is required'), nil)
-    end)
-
-    it('errors when rewrite is missing', function()
-        load_config()
-        local ok, result = run_handler('ast_edit', {
-            pattern = 'local $X = $Y',
-        })
-        MiniTest.expect.equality(ok, false)
-        MiniTest.expect.no_equality(result:find('rewrite is required'), nil)
-    end)
-
-    it('returns no matches when nothing to rewrite', function()
-        load_config()
-        child.lua("vim.fn.mkdir('/tmp/slopcode_test_ast_edit2', 'p')")
-        write_temp('/tmp/slopcode_test_ast_edit2/test.lua', 'local x = 1')
-        local ok, result = run_handler('ast_edit', {
-            pattern = 'function $NAME($$$PARAMS)',
-            rewrite = 'function $NAME($$$PARAMS) end',
-            lang = 'lua',
-            path = '/tmp/slopcode_test_ast_edit2',
-        })
-        MiniTest.expect.equality(ok, true)
-        MiniTest.expect.no_equality(result:find('No matches'), nil)
-    end)
-
-    it('handles multiple replacements with correct byte offsets', function()
-        load_config()
-        child.lua("vim.fn.mkdir('/tmp/slopcode_test_ast_edit3', 'p')")
-        child.lua(
-            "vim.fn.writefile({'print(\"a\")', 'print(\"b\")', 'print(\"c\")'}, '/tmp/slopcode_test_ast_edit3/test.lua')"
-        )
-        local ok, result = run_handler('ast_edit', {
-            pattern = 'print($MSG)',
-            rewrite = 'logger.info($MSG)',
-            lang = 'lua',
-            path = '/tmp/slopcode_test_ast_edit3',
-        })
-        MiniTest.expect.equality(ok, true)
-        MiniTest.expect.no_equality(result:find('Applied 3'), nil)
-        local content = child.lua_get("table.concat(vim.fn.readfile('/tmp/slopcode_test_ast_edit3/test.lua'), '\\n')")
-        -- All three should be rewritten
-        local count = 0
-        for _ in content:gmatch('logger%.info') do
-            count = count + 1
-        end
-        MiniTest.expect.equality(count, 3)
-        -- No original print() calls should remain
-        MiniTest.expect.equality(content:find('print%('), nil)
-    end)
-
-    it('errors on unsaved buffer changes', function()
-        load_config()
-        child.lua("vim.fn.mkdir('/tmp/slopcode_test_ast_edit4', 'p')")
-        write_temp('/tmp/slopcode_test_ast_edit4/test.lua', 'local x = 1')
-        -- Open the file in a buffer and modify it without saving
-        child.lua([[
-            vim.cmd('edit /tmp/slopcode_test_ast_edit4/test.lua')
-            vim.api.nvim_buf_set_lines(0, 0, -1, false, {'local modified = true'})
-        ]])
-        local ok, result = run_handler('ast_edit', {
-            pattern = 'local $X = $Y',
-            rewrite = 'local $X = $Y -- edited',
-            lang = 'lua',
-            path = '/tmp/slopcode_test_ast_edit4',
-        })
-        MiniTest.expect.equality(ok, false)
-        MiniTest.expect.no_equality(result:find('unsaved changes'), nil)
     end)
 end)

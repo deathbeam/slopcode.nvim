@@ -61,7 +61,7 @@ describe('renderer.event rendering', function()
         load_renderer()
         attach_renderer()
         child.lua([[
-            require('slopcode.events').push({ type = 'user_message', content = 'hello' })
+            require('slopcode.events').enqueue('user_message', { content = 'hello' })
             require('slopcode.events').drain()
         ]])
         local lines = get_buf_lines()
@@ -73,8 +73,8 @@ describe('renderer.event rendering', function()
         load_renderer()
         attach_renderer()
         child.lua([[
-            require('slopcode.events').push({ type = 'content_delta', content = 'Hi!' })
-            require('slopcode.events').push({ type = 'stream_end' })
+            require('slopcode.events').enqueue('content_delta', { content = 'Hi!' })
+            require('slopcode.events').enqueue('stream_end', {})
             require('slopcode.events').drain()
         ]])
         local lines = get_buf_lines()
@@ -86,8 +86,8 @@ describe('renderer.event rendering', function()
         load_renderer()
         attach_renderer()
         child.lua([[
-            require('slopcode.events').push({ type = 'reasoning_delta', content = 'thinking...' })
-            require('slopcode.events').push({ type = 'stream_end' })
+            require('slopcode.events').enqueue('reasoning_delta', { content = 'thinking...' })
+            require('slopcode.events').enqueue('stream_end', {})
             require('slopcode.events').drain()
         ]])
         local lines = get_buf_lines()
@@ -99,9 +99,7 @@ describe('renderer.event rendering', function()
         load_renderer()
         attach_renderer()
         child.lua([[
-            require('slopcode.events').push({
-                type = 'tool_result',
-                name = 'read',
+            require('slopcode.events').enqueue('tool_result', { name = 'read',
                 args = 'foo.lua',
                 content = 'local x = 1',
             })
@@ -117,9 +115,7 @@ describe('renderer.event rendering', function()
         load_renderer()
         attach_renderer()
         child.lua([[
-            require('slopcode.events').push({
-                type = 'tool_result',
-                name = 'read',
+            require('slopcode.events').enqueue('tool_result', { name = 'read',
                 args = 'foo.lua',
                 content = 'local x = 1',
             })
@@ -142,9 +138,7 @@ describe('renderer.event rendering', function()
         load_renderer()
         attach_renderer()
         child.lua([[
-            require('slopcode.events').push({
-                type = 'tool_result',
-                name = 'read',
+            require('slopcode.events').enqueue('tool_result', { name = 'read',
                 args = 'x',
                 content = '```\ncode\n````\nmore',
             })
@@ -164,7 +158,7 @@ describe('renderer.event rendering', function()
         load_renderer()
         attach_renderer()
         child.lua([[
-            require('slopcode.events').push({ type = 'status', content = 'Aborted' })
+            require('slopcode.events').enqueue('status', { content = 'Aborted' })
             require('slopcode.events').drain()
         ]])
         local lines = get_buf_lines()
@@ -176,7 +170,7 @@ describe('renderer.event rendering', function()
         load_renderer()
         attach_renderer()
         child.lua([[
-            require('slopcode.events').push({ type = 'user_message', content = 'queued msg', quiet = true })
+            require('slopcode.events').enqueue('user_message', { content = 'queued msg', quiet = true })
             require('slopcode.events').drain()
         ]])
         local lines = get_buf_lines()
@@ -188,7 +182,7 @@ describe('renderer.event rendering', function()
         load_renderer()
         attach_renderer()
         child.lua([[
-            require('slopcode.events').push({ type = 'user_message', content = 'quiet msg', quiet = true })
+            require('slopcode.events').enqueue('user_message', { content = 'quiet msg', quiet = true })
             require('slopcode.events').drain()
         ]])
         local lines = get_buf_lines()
@@ -200,7 +194,7 @@ describe('renderer.event rendering', function()
         load_renderer()
         -- Don't attach — no buffer
         child.lua([[
-            require('slopcode.events').push({ type = 'user_message', content = 'orphan' })
+            require('slopcode.events').enqueue('user_message', { content = 'orphan' })
             require('slopcode.events').drain()
         ]])
         -- Just verify no error was thrown
@@ -214,11 +208,11 @@ describe('renderer.stream_append', function()
         load_renderer()
         attach_renderer()
         child.lua([[
-            require('slopcode.events').push({ type = 'stream_start' })
-            require('slopcode.events').push({ type = 'content_delta', content = 'Hello' })
-            require('slopcode.events').push({ type = 'content_delta', content = ' world' })
-            require('slopcode.events').push({ type = 'content_delta', content = '!' })
-            require('slopcode.events').push({ type = 'stream_end' })
+            require('slopcode.events').enqueue('stream_start', {})
+            require('slopcode.events').enqueue('content_delta', { content = 'Hello' })
+            require('slopcode.events').enqueue('content_delta', { content = ' world' })
+            require('slopcode.events').enqueue('content_delta', { content = '!' })
+            require('slopcode.events').enqueue('stream_end', {})
             require('slopcode.events').drain()
         ]])
         local lines = get_buf_lines()
@@ -230,9 +224,9 @@ describe('renderer.stream_append', function()
         load_renderer()
         attach_renderer()
         child.lua([[
-            require('slopcode.events').push({ type = 'stream_start' })
-            require('slopcode.events').push({ type = 'content_delta', content = 'line1\nline2\n' })
-            require('slopcode.events').push({ type = 'stream_end' })
+            require('slopcode.events').enqueue('stream_start', {})
+            require('slopcode.events').enqueue('content_delta', { content = 'line1\nline2\n' })
+            require('slopcode.events').enqueue('stream_end', {})
             require('slopcode.events').drain()
         ]])
         local lines = get_buf_lines()
@@ -245,10 +239,10 @@ describe('renderer.stream_append', function()
         load_renderer()
         attach_renderer()
         child.lua([[
-            require('slopcode.events').push({ type = 'stream_start' })
-            require('slopcode.events').push({ type = 'content_delta', content = 'line1\n' })
-            require('slopcode.events').push({ type = 'content_delta', content = 'line2' })
-            require('slopcode.events').push({ type = 'stream_end' })
+            require('slopcode.events').enqueue('stream_start', {})
+            require('slopcode.events').enqueue('content_delta', { content = 'line1\n' })
+            require('slopcode.events').enqueue('content_delta', { content = 'line2' })
+            require('slopcode.events').enqueue('stream_end', {})
             require('slopcode.events').drain()
         ]])
         local lines = get_buf_lines()
@@ -262,14 +256,14 @@ describe('renderer.stream_append', function()
         attach_renderer()
         child.lua([[
             -- First stream
-            require('slopcode.events').push({ type = 'stream_start' })
-            require('slopcode.events').push({ type = 'content_delta', content = 'First' })
-            require('slopcode.events').push({ type = 'stream_end' })
+            require('slopcode.events').enqueue('stream_start', {})
+            require('slopcode.events').enqueue('content_delta', { content = 'First' })
+            require('slopcode.events').enqueue('stream_end', {})
             require('slopcode.events').drain()
             -- Second stream
-            require('slopcode.events').push({ type = 'stream_start' })
-            require('slopcode.events').push({ type = 'content_delta', content = 'Second' })
-            require('slopcode.events').push({ type = 'stream_end' })
+            require('slopcode.events').enqueue('stream_start', {})
+            require('slopcode.events').enqueue('content_delta', { content = 'Second' })
+            require('slopcode.events').enqueue('stream_end', {})
             require('slopcode.events').drain()
         ]])
         local lines = get_buf_lines()
@@ -284,11 +278,11 @@ describe('renderer.ensure_blank_line', function()
         load_renderer()
         attach_renderer()
         child.lua([[
-            require('slopcode.events').push({ type = 'user_message', content = 'hello' })
-            require('slopcode.events').push({ type = 'stream_start' })
-            require('slopcode.events').push({ type = 'content_delta', content = 'Hi!' })
-            require('slopcode.events').push({ type = 'stream_end' })
-            require('slopcode.events').push({ type = 'user_message', content = 'next' })
+            require('slopcode.events').enqueue('user_message', { content = 'hello' })
+            require('slopcode.events').enqueue('stream_start', {})
+            require('slopcode.events').enqueue('content_delta', { content = 'Hi!' })
+            require('slopcode.events').enqueue('stream_end', {})
+            require('slopcode.events').enqueue('user_message', { content = 'next' })
             require('slopcode.events').drain()
         ]])
         local lines = get_buf_lines()
@@ -308,7 +302,7 @@ describe('renderer.clear', function()
         attach_renderer()
         -- Push some content first
         child.lua([[
-            require('slopcode.events').push({ type = 'user_message', content = 'old content' })
+            require('slopcode.events').enqueue('user_message', { content = 'old content' })
             require('slopcode.events').drain()
         ]])
         local lines_before = get_buf_lines()
@@ -317,8 +311,8 @@ describe('renderer.clear', function()
 
         -- Clear
         child.lua([[
-            require('slopcode.events').push({ type = 'clear' })
-            require('slopcode.events').push({ type = 'user_message', content = 'new content' })
+            require('slopcode.events').enqueue('clear', {})
+            require('slopcode.events').enqueue('user_message', { content = 'new content' })
             require('slopcode.events').drain()
         ]])
         local lines_after = get_buf_lines()

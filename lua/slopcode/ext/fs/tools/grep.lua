@@ -1,7 +1,7 @@
 -- SPDX-License-Identifier: MIT
 
 local async = vim.async
-local anchors = require('slopcode.anchors')
+local anchors = require('slopcode.ext.fs.anchors')
 local text = require('slopcode.utils.text')
 local system = async.wrap(3, vim.system)
 

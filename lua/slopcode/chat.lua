@@ -7,6 +7,7 @@ local renderer = require('slopcode.renderer')
 local agent = require('slopcode.agent')
 local catalog = require('slopcode.catalog')
 local config = require('slopcode.config')
+local events = require('slopcode.events')
 local status = require('slopcode.status')
 local vim_utils = require('slopcode.utils.vim')
 local sync = vim_utils.sync
@@ -244,18 +245,10 @@ function M.omnifunc(findstart, base)
     elseif char == '/' then
         -- /command completion
         local query = base:sub(2)
-        local skills = async.run(require('slopcode.skills').build):wait()
-        for _, skill in ipairs(skills) do
-            local name = skill.name or ''
-            if query == '' or name:lower():find(query:lower(), 1, true) then
-                items[#items + 1] = {
-                    word = '/' .. name,
-                    info = skill.description or '',
-                    abbr = name,
-                    kind = 'skill',
-                }
-            end
-        end
+        -- Extensions add `/` completions: emit('slash_completion', { query = q, items = {...} })
+        local ctx = { query = query, items = {} }
+        events.emit('slash_completion', ctx)
+        vim.list_extend(items, ctx.items)
     end
 
     return #items > 0 and items or -3
@@ -265,6 +258,8 @@ end
 function M.model()
     async
         .run(function()
+            -- Re-run every endpoint's reader so newly pulled models show up.
+            catalog.invalidate()
             local models = catalog.build()
             if not models or #models == 0 then
                 return status.notify('No models available', 'warn')

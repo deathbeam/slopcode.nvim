@@ -1,7 +1,7 @@
 -- SPDX-License-Identifier: MIT
 
 local fs = require('slopcode.utils.fs')
-local anchors = require('slopcode.anchors')
+local anchors = require('slopcode.ext.fs.anchors')
 local text = require('slopcode.utils.text')
 
 return {

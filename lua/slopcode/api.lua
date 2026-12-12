@@ -35,11 +35,24 @@ local function dispatch_chunk(event, state, opts)
     end
 end
 
+--- Resolve endpoint headers: dot-call function headers with `messages`, then copy
+--- so request-specific headers never mutate the caller's table.
+--- @param model table
+--- @param messages table[]
+--- @return table<string, string>
+local function resolve_headers(model, messages)
+    local base = type(model.headers) == 'function' and model.headers(messages) or model.headers
+    if type(base) ~= 'table' then
+        base = {}
+    end
+    return vim.tbl_extend('force', {}, base)
+end
+
 --- Stream a completion request via SSE
 --- @async
 --- @param messages table[]
 --- @param tools table tool definitions
---- @param opts table { session_id, temperature, max_tokens, reasoning_effort, model, parser, on_start, on_content, on_reasoning }
+--- @param opts table { temperature, max_tokens, reasoning_effort, model, parser, on_start, on_content, on_reasoning }
 --- @return table result
 function M.stream(messages, tools, opts)
     local model, parser = opts.model, opts.parser
@@ -66,15 +79,9 @@ function M.stream(messages, tools, opts)
 
     local body = parser.build_body(model.id, messages, tools, req)
     local url = model.url
-    local headers = type(model.headers) == 'function' and model:headers(messages) or model.headers or {}
+    local headers = resolve_headers(model, messages)
     headers['Content-Type'] = 'application/json'
     headers['Accept'] = 'text/event-stream'
-
-    if opts.session_id then
-        headers['session_id'] = opts.session_id
-        headers['x-client-request-id'] = opts.session_id
-        headers['x-session-affinity'] = opts.session_id
-    end
 
     local curl = require('slopcode.utils.curl')
     local c = curl.cmd('POST', url, { headers = headers, body = body, stream = true })
@@ -212,7 +219,7 @@ function M.complete(messages, opts)
     })
 
     local url = model.url
-    local headers = type(model.headers) == 'function' and model:headers(messages) or model.headers or {}
+    local headers = resolve_headers(model, messages)
     headers['Content-Type'] = 'application/json'
 
     local curl = require('slopcode.utils.curl')

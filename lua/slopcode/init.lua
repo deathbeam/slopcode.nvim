@@ -1,31 +1,33 @@
 -- SPDX-License-Identifier: MIT
 
-return {
-    open = function(opts)
-        require('slopcode.chat').open(opts)
-    end,
+local M = {}
 
-    close = function()
-        require('slopcode.chat').close()
-    end,
+function M.open(opts)
+    require('slopcode.chat').open(opts)
+end
 
-    toggle = function(opts)
-        require('slopcode.chat').toggle(opts)
-    end,
+function M.close()
+    require('slopcode.chat').close()
+end
 
-    send = function(text)
-        require('slopcode.chat').send(text)
-    end,
+function M.toggle(opts)
+    require('slopcode.chat').toggle(opts)
+end
 
-    reset = function()
-        require('slopcode.chat').reset()
-    end,
+function M.send(text)
+    require('slopcode.chat').send(text)
+end
 
-    abort = function()
-        require('slopcode.chat').abort()
-    end,
+function M.reset()
+    require('slopcode.chat').reset()
+end
 
-    model = function()
-        require('slopcode.chat').model()
-    end,
-}
+function M.abort()
+    require('slopcode.chat').abort()
+end
+
+function M.model()
+    require('slopcode.chat').model()
+end
+
+return M

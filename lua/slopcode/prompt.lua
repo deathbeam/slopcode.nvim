@@ -2,22 +2,12 @@
 
 local M = {}
 
-local text = require('slopcode.utils.text')
+local config = require('slopcode.config')
 
---- @type string?
-local _cached = nil
-
---- @async
+--- @param text string
 --- @return string
-function M.build()
-    if _cached then
-        return _cached
-    end
-
-    local config = require('slopcode.config')
+local function expand(text)
     local cwd = vim.uv.cwd()
-    _cached = vim.trim(config.system_prompt) .. '\n'
-
     local prompt_snippets = {}
     local prompt_guidelines = {}
     for tool_name, tool in pairs(config.tools or {}) do
@@ -30,76 +20,43 @@ function M.build()
             end
         end
     end
-    _cached = _cached:gsub('%${PROMPT_SNIPPETS}', function()
+    text = text:gsub('%${PROMPT_SNIPPETS}', function()
         return table.concat(prompt_snippets, '\n')
     end)
-    _cached = _cached:gsub('%${PROMPT_GUIDELINES}', function()
+    text = text:gsub('%${PROMPT_GUIDELINES}', function()
         return table.concat(prompt_guidelines, '\n')
     end)
-    _cached = _cached:gsub('%${CWD}', function()
+    text = text:gsub('%${CWD}', function()
         return cwd
     end)
-    _cached = _cached:gsub('%${DATE}', function()
+    text = text:gsub('%${DATE}', function()
         return os.date('%Y-%m-%d')
     end)
-    _cached = _cached:gsub('%${VIMRUNTIME}', function()
+    text = text:gsub('%${VIMRUNTIME}', function()
         return os.getenv('VIMRUNTIME') or ''
     end)
     local dir = require('slopcode.sessions').dir()
-    _cached = _cached:gsub('%${SESSIONS_DIR}', function()
+    text = text:gsub('%${SESSIONS_DIR}', function()
         return dir
     end)
-
-    local context_files = require('slopcode.context').build()
-    if #context_files > 0 then
-        local lines = {
-            '',
-            '<project_context>',
-        }
-
-        for _, section in ipairs(context_files) do
-            lines[#lines + 1] = ''
-            lines[#lines + 1] = string.format('<project_instructions path="%s">', section.path)
-            lines[#lines + 1] = text.xml_escape(section.content)
-            lines[#lines + 1] = '</project_instructions>'
-        end
-
-        lines[#lines + 1] = ''
-        lines[#lines + 1] = '</project_context>'
-
-        _cached = _cached .. table.concat(lines, '\n') .. '\n'
-    end
-
-    local skill_files = require('slopcode.skills').build()
-    if #skill_files > 0 then
-        local lines = {
-            '',
-            'The following skills provide specialized instructions for specific tasks.',
-            "Use the read tool to load a skill's file when the task matches its description.",
-            'When a skill file references a relative path, resolve it against the skill directory',
-            '(parent of SKILL.md) and use that absolute path in tool commands.',
-            'When /skill_name is used, treat it as skill activation and load the corresponding skill file.',
-            '',
-            '<available_skills>',
-        }
-
-        for _, skill in ipairs(skill_files) do
-            lines[#lines + 1] = '  <skill>'
-            lines[#lines + 1] = '    <name>' .. text.xml_escape(skill.name) .. '</name>'
-            lines[#lines + 1] = '    <description>' .. text.xml_escape(skill.description) .. '</description>'
-            lines[#lines + 1] = '    <location>' .. text.xml_escape(skill.path) .. '</location>'
-            lines[#lines + 1] = '  </skill>'
-        end
-
-        lines[#lines + 1] = '</available_skills>'
-        _cached = _cached .. table.concat(lines, '\n') .. '\n'
-    end
-
-    return _cached
+    return text
 end
 
-function M.invalidate()
-    _cached = nil
+--- @param sections { name: string, text: string }[]
+--- @return string
+function M.build(sections)
+    if not sections or #sections == 0 then
+        return ''
+    end
+    local texts = {}
+    for i, section in ipairs(sections) do
+        local text = section.text or ''
+        if section.name == 'base' then
+            text = expand(text)
+        end
+        texts[i] = text
+    end
+    return vim.trim(table.concat(texts, '\n\n')) .. '\n'
 end
 
 return M

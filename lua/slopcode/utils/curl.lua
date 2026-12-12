@@ -117,44 +117,45 @@ function M.cmd(method, url, opts)
     }
 end
 
+local function request(method)
+    return async.wrap(3, function(url, opts, on_exit)
+        local args, body_file = build_cmd(method, url, opts)
+        args[#args + 1] = '-w'
+        args[#args + 1] = '\n%{http_code}'
+
+        exec_async(args, body_file, function(body, err)
+            if err then
+                return on_exit(nil, err)
+            end
+
+            local resp_body, status = (body or ''):match('^(.*)\n(%d%d%d)$')
+            if not status then
+                return on_exit(nil, 'curl returned no HTTP status')
+            end
+            if tonumber(status) >= 400 then
+                return on_exit(nil, 'HTTP ' .. status .. ': ' .. vim.trim(resp_body):sub(1, 500))
+            end
+            body = resp_body
+
+            if opts and opts.json then
+                decode_json(body, on_exit)
+            else
+                on_exit(body, nil)
+            end
+        end)
+    end)
+end
+
 --- @async
 --- @param url string
 --- @param opts? table
 --- @return string body, string? err
-M.get = async.wrap(3, function(url, opts, on_exit)
-    local args, body_file = build_cmd('GET', url, opts)
-
-    exec_async(args, body_file, function(body, err)
-        if err then
-            return on_exit(nil, err)
-        end
-
-        if opts and opts.json then
-            decode_json(body, on_exit)
-        else
-            on_exit(body, nil)
-        end
-    end)
-end)
+M.get = request('GET')
 
 --- @async
 --- @param url string
 --- @param opts? table
 --- @return string body, string? err
-M.post = async.wrap(3, function(url, opts, on_exit)
-    local args, body_file = build_cmd('POST', url, opts)
-
-    exec_async(args, body_file, function(body, err)
-        if err then
-            return on_exit(nil, err)
-        end
-
-        if opts and opts.json then
-            decode_json(body, on_exit)
-        else
-            on_exit(body, nil)
-        end
-    end)
-end)
+M.post = request('POST')
 
 return M

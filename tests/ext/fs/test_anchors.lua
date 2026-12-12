@@ -3,7 +3,7 @@
 --- Tests for slopcode anchors module and edit tool
 
 local child = MiniTest.new_child_neovim()
-local anchors = require('slopcode.anchors')
+local anchors = require('slopcode.ext.fs.anchors')
 -----------------------------------------------------------------------
 -- Helpers
 -----------------------------------------------------------------------
@@ -15,12 +15,24 @@ end
 --- Run a tool handler inside async.run + pcall
 --- Returns: ok, result  (ok from pcall, result is the handler return or error string)
 local function run_handler(tool_name, args)
+    local mod = ({ bash = 'slopcode.tools.bash', vim = 'slopcode.ext.vim', fetch = 'slopcode.ext.web' })[tool_name]
+        or 'slopcode.ext.fs.tools.' .. tool_name
+    -- vim/fetch expose only setup(); their tool tables land in config.tools.
+    local tool_code
+    if tool_name == 'vim' or tool_name == 'fetch' then
+        tool_code = string.format(
+            "require('slopcode.ext.%s').setup()\nlocal tool = require('slopcode.config').tools.%s",
+            tool_name,
+            tool_name
+        )
+    else
+        tool_code = string.format('local tool = require("%s")', mod)
+    end
     child.lua('_G._tool_args = ' .. vim.inspect(args))
     local code = string.format(
         [[
         local async = vim.async
-        local config = require('slopcode.config')
-        local tool = config.tools["%s"]
+        %s
         local handler = tool and tool.handler
         local args = _G._tool_args
         local task = async.run(function()
@@ -31,7 +43,7 @@ local function run_handler(tool_name, args)
         _G._tool_ok = ok
         _G._tool_result = result
     ]],
-        tool_name
+        tool_code
     )
     child.lua(code)
     return child.lua_get('_G._tool_ok'), child.lua_get('_G._tool_result')
@@ -63,7 +75,7 @@ describe('anchors module', function()
     it('hash is deterministic', function()
         load_config()
         child.lua([[
-            local anchors = require('slopcode.anchors')
+            local anchors = require('slopcode.ext.fs.anchors')
             local h1 = anchors.hash(1, "hello world")
             local h2 = anchors.hash(1, "hello world")
             _G._h1, _G._h2 = h1, h2
@@ -74,7 +86,7 @@ describe('anchors module', function()
     it('hash produces 2-char bigram from BPE alphabet', function()
         load_config()
         child.lua([[
-            local anchors = require('slopcode.anchors')
+            local anchors = require('slopcode.ext.fs.anchors')
             local h = anchors.hash(1, "test")
             _G._hash = h
             _G._len = #h
@@ -87,7 +99,7 @@ describe('anchors module', function()
     it('different lines produce different hashes', function()
         load_config()
         child.lua([[
-            local anchors = require('slopcode.anchors')
+            local anchors = require('slopcode.ext.fs.anchors')
             local h1 = anchors.hash(1, "aaa")
             local h2 = anchors.hash(2, "bbb")
             _G._diff = (h1 ~= h2)
@@ -98,7 +110,7 @@ describe('anchors module', function()
     it('format produces LINETAG§content format', function()
         load_config()
         child.lua([[
-            local anchors = require('slopcode.anchors')
+            local anchors = require('slopcode.ext.fs.anchors')
             local formatted = anchors.format(5, "local x = 1")
             _G._formatted = formatted
         ]])
@@ -112,7 +124,7 @@ describe('anchors module', function()
     it('structural lines get ordinal suffix hashes', function()
         load_config()
         child.lua([[
-            local anchors = require('slopcode.anchors')
+            local anchors = require('slopcode.ext.fs.anchors')
             -- Line with only braces/whitespace → ordinal suffix
             local h1 = anchors.hash(1, "}")
             local h2 = anchors.hash(2, "}")
@@ -127,7 +139,7 @@ describe('anchors module', function()
     it('apply_edits accepts valid anchor', function()
         load_config()
         child.lua([[
-            local anchors = require('slopcode.anchors')
+            local anchors = require('slopcode.ext.fs.anchors')
             local text = "hello\nworld"
             local start = anchors.hash(1, "hello")
             local end_h = anchors.hash(2, "world")
@@ -142,7 +154,7 @@ describe('anchors module', function()
     it('apply_edits rejects stale anchor', function()
         load_config()
         child.lua([[
-            local anchors = require('slopcode.anchors')
+            local anchors = require('slopcode.ext.fs.anchors')
             local text = "hello\nworld"
             local ok, err = pcall(anchors.apply_edits, text, {
                 { start_anchor = "1zz", end_anchor = "1zz", repl_lines = { "nope" } },
@@ -156,7 +168,7 @@ describe('anchors module', function()
     it('apply_edits rejects out-of-range line', function()
         load_config()
         child.lua([[
-            local anchors = require('slopcode.anchors')
+            local anchors = require('slopcode.ext.fs.anchors')
             local text = "hello"
             local ok, err = pcall(anchors.apply_edits, text, {
                 { start_anchor = "99ab", end_anchor = "99ab", repl_lines = { "nope" } },
@@ -170,7 +182,7 @@ describe('anchors module', function()
     it('apply_edits reports stale when one of multiple edits is bad', function()
         load_config()
         child.lua([[
-            local anchors = require('slopcode.anchors')
+            local anchors = require('slopcode.ext.fs.anchors')
             local text = "hello\nworld"
             local start = anchors.hash(1, "hello")
             local ok, err = pcall(anchors.apply_edits, text, {
@@ -186,7 +198,7 @@ describe('anchors module', function()
     it('apply_edits gives helpful error for hash-only anchor input', function()
         load_config()
         child.lua([[
-            local anchors = require('slopcode.anchors')
+            local anchors = require('slopcode.ext.fs.anchors')
             local text = "hello\nworld"
             local ok, err = pcall(anchors.apply_edits, text, {
                 { start_anchor = "ab", end_anchor = "ab", repl_lines = { "nope" } },
@@ -200,7 +212,7 @@ describe('anchors module', function()
     it('strips § prefixes from any line that has them', function()
         load_config()
         child.lua([[
-            local anchors = require('slopcode.anchors')
+            local anchors = require('slopcode.ext.fs.anchors')
             -- Lines with § prefix get stripped
             local r1 = anchors.strip({ '1ab§hello', '2cd§world' })
             _G._m1_n = #r1
