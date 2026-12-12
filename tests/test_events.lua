@@ -194,14 +194,14 @@ describe('events.on/emit', function()
         child.lua([[
             local events = require('slopcode.events')
             events.on('before_turn', function(p)
-                vim.async.run(function() p.inner = true end):wait()
+                vim.async.run(function() p.inner = true end):wait(10000)
                 p.done = true
             end)
             _G._payload = {}
             vim.async.run(function()
                 events.emit('before_turn', _G._payload)
                 _G._outer_done = true
-            end):wait()
+            end):wait(10000)
         ]])
         MiniTest.expect.equality(child.lua_get('_G._payload.inner'), true)
         MiniTest.expect.equality(child.lua_get('_G._payload.done'), true)

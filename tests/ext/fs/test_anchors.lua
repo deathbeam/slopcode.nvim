@@ -39,7 +39,7 @@ local function run_handler(tool_name, args)
             local ok, result = pcall(handler, args)
             return ok, result
         end)
-        local ok, result = task:wait()
+        local ok, result = task:wait(10000)
         _G._tool_ok = ok
         _G._tool_result = result
     ]],

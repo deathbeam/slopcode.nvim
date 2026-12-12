@@ -18,13 +18,13 @@ Tests use [mini.test](https://github.com/nvim-mini/mini.test) with busted-style 
 - Assertions: `MiniTest.expect.equality(a, b)` / `MiniTest.expect.no_equality(a, b)`
 - **Turn tests stub the network**: set `package.loaded['slopcode.api']` and `['slopcode.catalog']` in the child *before* the first `require('slopcode.agent')` (both are taken by top-level requires). See `tests/test_agent.lua`.
 - **Turn tests isolate state**: `sessions.save` writes under `stdpath('state')`. Set `vim.env.XDG_STATE_HOME` to a temp dir in the parent before `child.restart` and delete it in `after_each`.
-- Tests use temp dirs and fake `curl`/`lynx` (`tests/helpers.lua`), never the network or the developer's real `~/.agents`.
+- Tests use temp dirs and a fake litellm (`tests/fixtures/litellm`, `fake_litellm` helper in `tests/helpers.lua`) and fake `lynx`, never the network or the developer's real `~/.agents`.
 
 ## Critical Architecture Rules
 
 **Only `renderer.lua` touches the buffer.** All buffer writes flow through the event bus: `events.enqueue(type, data)` → `events.drain()` (16ms batch timer) notifies subscribers, and the default `renderer.lua` subscriber writes to the buffer. Never call `nvim_buf_set_lines`, `append`, or any buffer API from agent, tools, callbacks, or streaming handlers.
 
-**All I/O is async** via Neovim core [`vim.async`](https://neovim.io/doc/user/lua.html#lua-async) coroutines. If you're in a fast event (check `vim.in_fast_event()`), call `sync()` (from `utils.vim`) to yield before any vim.fn/vim.api calls. Blocking APIs will freeze Neovim. The `utils/fs.lua` and `utils/curl.lua` helpers yield, so they only work inside a `vim.async` task — never resume them in a bare `coroutine.create`.
+**All I/O is async** via Neovim core [`vim.async`](https://neovim.io/doc/user/lua.html#lua-async) coroutines. If you're in a fast event (check `vim.in_fast_event()`), call `sync()` (from `utils.vim`) to yield before any vim.fn/vim.api calls. Blocking APIs will freeze Neovim. `utils/fs.lua` and the sidecar transport (`api.lua`) resume on the main loop, so no `sync()` is needed after their awaits; never resume them in a bare `coroutine.create`.
 
 **Singleton modules, not instances.** `agent.lua`, `events.lua`, `renderer.lua`, `status.lua` store state in module-level locals (prefixed `_`). No `M.new()` pattern. Lifecycle is `attach`/`detach`.
 

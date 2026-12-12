@@ -8,7 +8,7 @@
 
 </div>
 
-streaming AI chat with tool use, inside neovim. talks to any openai-compatible `/chat/completions` or `/responses` endpoint. reads files, edits code, runs commands - the usual slop pipeline. inspired by [pi.dev](https://pi.dev/), this thing will happily run whatever the model tells it to. use at your own risk.
+streaming AI chat with tool use, inside neovim. model calls go through a local [litellm](https://github.com/BerriAI/litellm) python sidecar, so any litellm-supported provider works. reads files, edits code, runs commands - the usual slop pipeline. inspired by [pi.dev](https://pi.dev/), this thing will happily run whatever the model tells it to. use at your own risk.
 
 <a href="https://asciinema.org/a/328IPqnzL0Yu1wxR"><img width="960" height="627" alt="demo" src="https://github.com/user-attachments/assets/99279a5d-1828-4858-bc13-50f5cd5b7fb3" /></a>
 
@@ -25,7 +25,13 @@ streaming AI chat with tool use, inside neovim. talks to any openai-compatible `
 
 ## install
 
-needs neovim 0.13+ (nightly), curl, lynx, ripgrep.
+needs neovim 0.13+ (nightly), python 3 with litellm installed into the interpreter named by `config.python` (default `python3`):
+
+```bash
+python3 -m pip install litellm
+```
+
+plus lynx and ripgrep.
 
 ```lua
 vim.pack.add({ 'https://github.com/deathbeam/slopcode.nvim' })
@@ -48,6 +54,7 @@ alias slop="nvim -c 'lua require(\"slopcode\").open({layout=\"replace\"})'"
 ```lua
 local config = require('slopcode.config')
 config.model = 'ollama/llama3' -- '<endpoint>/<model id>', split on the first '/'
+config.python = 'python3' -- interpreter with litellm installed (see install)
 config.window.layout = 'vertical' -- 'vertical' | 'horizontal' | 'float' | 'replace'
 ```
 
@@ -56,25 +63,39 @@ window opts also go to `open()` / `toggle()`, e.g. `require('slopcode').open({ l
 defaults expect a local ollama or litellm proxy and work without further setup. model limits come from the endpoint's listing where reported, otherwise 128000 context / 8192 output.
 
 ```lua
+local config = require('slopcode.config')
 local headers = require('slopcode.headers')
+local models = require('slopcode.models')
 config.endpoints.openrouter = {
   url = 'https://openrouter.ai/api/v1',
   headers = headers.bearer('OPENROUTER_API_KEY'),
-  models = require('slopcode.models.openrouter'),
 }
-config.endpoints.openai = {
-  url = 'https://api.openai.com/v1',
-  headers = headers.bearer('OPENAI_API_KEY'),
-  parser = require('slopcode.parsers.openai_responses'),
+config.endpoints.anthropic = {
+  url = 'https://api.anthropic.com',
+  provider = 'anthropic',
+  headers = headers.bearer('ANTHROPIC_API_KEY'),
+}
+-- per-model override: route claude models from this endpoint through anthropic
+config.endpoints.inferhub = {
+  url = 'https://api.inferhub.dev/v1',
+  headers = headers.bearer('INFERHUB_API_KEY'),
+  models = models.map(models.list, function(m)
+    if m.id:find('claude', 1, true) then
+      m.provider = 'anthropic'
+      m.url = 'https://api.inferhub.dev'
+    end
+    return m
+  end),
 }
 ```
 
 endpoint fields (`endpoints` keyed by name, no `/` in the name):
 
-- `url` - base url. slopcode appends the parser's suffix for requests and the reader's path for discovery.
+- `url` - base url, sent to litellm as `api_base` (trailing `/` stripped). a model may override it per model.
+- `provider` - litellm provider prefix, default `openai`; the model string sent is `provider .. '/' .. id`. a model may override it.
 - `headers` - table or `function(messages?) -> table`, called with nothing during discovery. helpers: `headers.bearer('ENV_VAR')`, `headers.merge(...)` ([lua/slopcode/headers.lua](lua/slopcode/headers.lua))
-- `models` - async `function(endpoint) -> model[]`. readers for the common providers are in [lua/slopcode/models/](lua/slopcode/models/), the default being the openai-compatible one. `models.map(reader, fn)` tweaks or drops a reader's models.
-- `parser` - module, default `require('slopcode.parsers.openai_completions')`. use `require('slopcode.parsers.openai_responses')` for the responses API.
+- `body` - table or `function(messages?) -> table`, sent to litellm as `extra_body`.
+- `models` - async `function(endpoint) -> model[]`. The default lists models through the litellm sidecar. `require('slopcode.models').map(lister, fn)` tweaks or drops listed models (set per-model `provider`/`url` there).
 
 ### extensions
 

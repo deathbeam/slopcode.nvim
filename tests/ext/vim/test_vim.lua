@@ -19,7 +19,7 @@ local function run_handler(args)
             local ok, result = pcall(tool.handler, %s)
             return ok, result
         end)
-        local ok, result = task:wait()
+        local ok, result = task:wait(10000)
         return { ok = ok, result = result }
     ]],
         vim.inspect(args)

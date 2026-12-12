@@ -11,12 +11,18 @@ local _cache = {}
 --- @return table
 local function resolve(name, m, endpoint)
     local out = vim.tbl_extend('force', {}, m)
-    local parser = endpoint.parser or require('slopcode.parsers.openai_completions')
-    local base = (endpoint.url or ''):gsub('/+$', '')
-    out.parser = parser
-    out.key = name .. '/' .. m.id
-    out.url = m.url or (base .. (type(parser) == 'table' and parser.suffix or ''))
+    local provider = m.provider or endpoint.provider
+    if type(provider) ~= 'string' or provider == '' then
+        provider = 'openai'
+    end
+    local base = (m.api_base or m.url or endpoint.url or ''):gsub('/+$', '')
+    out.provider = provider
+    out.litellm_model = provider .. '/' .. m.id
+    out.url = base
     out.headers = m.headers or endpoint.headers
+    out.body = m.body or endpoint.body
+    out.api_key = m.api_key or endpoint.api_key
+    out.key = name .. '/' .. m.id
     out.name = m.name or m.id
     if out.contextWindow == nil then
         out.contextWindow = 128000
@@ -24,10 +30,9 @@ local function resolve(name, m, endpoint)
     if out.maxTokens == nil then
         out.maxTokens = 8192
     end
-    -- Unknown stays false: config.reasoning_effort defaults to 'medium' and api.lua
-    -- would otherwise send reasoning params to models that never reported support.
-    out.reasoning = (m.reasoning == true)
-    out.temperature = (m.temperature ~= false)
+    -- temperature/reasoning_effort are always forwarded (drop_params protects models)
+    out.reasoning = nil
+    out.temperature = nil
     return out
 end
 
@@ -42,7 +47,7 @@ local function load(name, endpoint)
     end
     local ep = vim.tbl_extend('force', {}, endpoint)
     ep.url = (endpoint.url or ''):gsub('/+$', '')
-    local reader = type(ep.models) == 'function' and ep.models or require('slopcode.models.openai')
+    local reader = type(ep.models) == 'function' and ep.models or require('slopcode.models').list
     local ok, rows = pcall(reader, ep)
     if not ok or type(rows) ~= 'table' then
         rows = {}
@@ -62,27 +67,27 @@ end
 
 --- Resolve `config.model` (`<endpoint>/<upstream model id>`). Never throws.
 --- @async
---- @return table?, table?
+--- @return table?
 function M.model()
     local config = require('slopcode.config')
     if type(config.model) ~= 'string' or type(config.endpoints) ~= 'table' then
-        return nil, nil
+        return nil
     end
     local name, id = config.model:match('^([^/]+)/(.+)$')
     if not name then
-        return nil, nil
+        return nil
     end
     local endpoint = config.endpoints[name]
     if type(endpoint) ~= 'table' or type(endpoint.url) ~= 'string' then
-        return nil, nil
+        return nil
     end
     for _, m in ipairs(load(name, endpoint)) do
         if m.id == id then
-            return m, m.parser
+            return m
         end
     end
     local m = resolve(name, { id = id }, endpoint)
-    return m, m.parser
+    return m
 end
 
 --- List resolved models from every endpoint in `config.endpoints`, sorted by key.

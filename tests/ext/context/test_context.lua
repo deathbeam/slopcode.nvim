@@ -62,7 +62,7 @@ describe('prompt context file resolution', function()
                     end,
                 })
                 return captured
-            end):wait()
+            end):wait(10000)
         ]],
             vim.inspect(paths)
         ))
@@ -154,7 +154,7 @@ describe('prompt context file resolution', function()
                         end,
                     })
                     return captured
-                end):wait()
+                end):wait(10000)
             end
             require('slopcode.ext.context').setup({ paths = { '/tmp/slopcode_test_context_a.txt' } })
             local first = capture()

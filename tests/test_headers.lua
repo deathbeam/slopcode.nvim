@@ -5,7 +5,7 @@
 local headers = require('slopcode.headers')
 local child = MiniTest.new_child_neovim()
 
-local fake = require('tests.helpers').fake_curl(child)
+local fake = require('tests.helpers').fake_litellm(child)
 
 -----------------------------------------------------------------------
 -- Tests: headers.bearer
@@ -88,7 +88,6 @@ describe('api.complete headers', function()
     before_each(function()
         child.restart({ '-u', 'scripts/init.lua' })
         fake.install()
-        fake.set('{"ok":true}')
         child.fn.setenv('SLOPECODE_TEST_HEADERS_API_TOKEN', 'api-secret')
     end)
 
@@ -104,19 +103,18 @@ describe('api.complete headers', function()
             local messages = { { role = 'user', content = 'hi' } }
             local task = vim.async.run(function()
                 local ok, res = pcall(api.complete, messages, {
-                    model = { id = 'm', url = 'http://x/v1/chat/completions', headers = hdr },
-                    parser = require('slopcode.parsers.openai_completions'),
+                    model = { id = 'm', litellm_model = 'openai/m', api_base = 'http://x/v1', headers = hdr },
                 })
                 _G._hdr_ok, _G._hdr_res = ok, res
             end)
-            task:wait()
+            task:wait(10000)
         ]])
         MiniTest.expect.equality(child.lua_get('_G._hdr_ok'), true)
         MiniTest.expect.equality(child.lua_get("_G._hdr_table['Content-Type'] == nil"), true)
         MiniTest.expect.equality(child.lua_get('_G._hdr_table.Authorization'), 'Bearer api-secret')
-        local args = fake.args()
-        MiniTest.expect.no_equality(args:find('Content-Type: application/json', 1, true), nil)
-        MiniTest.expect.no_equality(args:find('Authorization: Bearer api-secret', 1, true), nil)
+        local rec = fake.records()[1]
+        MiniTest.expect.equality(rec.api_key, 'api-secret')
+        MiniTest.expect.equality((rec.extra_headers or {}).Authorization, nil)
     end)
 
     it('dot-calls function headers with messages', function()
@@ -130,18 +128,16 @@ describe('api.complete headers', function()
             end
             local task = vim.async.run(function()
                 local ok, res = pcall(api.complete, _G._hdr_messages, {
-                    model = { id = 'm', url = 'http://x/v1/chat/completions', headers = fn },
-                    parser = require('slopcode.parsers.openai_completions'),
+                    model = { id = 'm', litellm_model = 'openai/m', api_base = 'http://x/v1', headers = fn },
                 })
                 _G._hdr_ok, _G._hdr_res = ok, res
             end)
-            task:wait()
+            task:wait(10000)
         ]])
         MiniTest.expect.equality(child.lua_get('_G._hdr_ok'), true)
         MiniTest.expect.equality(child.lua_get('_G._hdr_seen_is_messages'), true)
         MiniTest.expect.equality(child.lua_get('_G._hdr_seen[1].role'), 'user')
-        local args = fake.args()
-        MiniTest.expect.no_equality(args:find('Content-Type: application/json', 1, true), nil)
-        MiniTest.expect.no_equality(args:find('Authorization: Bearer fn-secret', 1, true), nil)
+        local rec = fake.records()[1]
+        MiniTest.expect.equality(rec.api_key, 'fn-secret')
     end)
 end)

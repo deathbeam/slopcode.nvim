@@ -110,7 +110,7 @@ describe('skills extension', function()
                         end,
                     })
                     return captured
-                end):wait()
+                end):wait(10000)
             end
             require('slopcode.ext.skills').setup({ paths = { %s } })
             local first = capture()

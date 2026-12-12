@@ -15,20 +15,24 @@ local STUB = [[
         stream = function(messages, tools, opts)
             _G.__calls[#_G.__calls + 1] = { messages = messages, tools = tools }
             _G.__system = messages[1] and messages[1].content or nil
+            if _G.__queue and #_G.__queue > 0 then
+                return table.remove(_G.__queue, 1)
+            end
             return { content = 'ok', finish_reason = 'stop' }
         end,
         complete = function(messages, opts)
-            return { choices = { { message = { content = 'summary' } } } }
+            return { content = 'summary' }
         end,
     }
     package.loaded['slopcode.catalog'] = {
         model = function()
             return {
                 id = 'm',
-                url = 'http://x/v1/chat/completions',
+                litellm_model = 'openai/m',
+                api_base = 'http://x/v1',
                 contextWindow = _G.__ctx_window or 128000,
                 maxTokens = 8192,
-            }, require('slopcode.parsers.openai_completions')
+            }
         end,
     }
     require('slopcode.events').subscribe(function(events)
@@ -39,7 +43,7 @@ local STUB = [[
 ]]
 
 local function run_turn(text)
-    child.lua(string.format("vim.async.run(require('slopcode.agent').run, %s):wait()", vim.inspect(text or 'hi')))
+    child.lua(string.format("vim.async.run(require('slopcode.agent').run, %s):wait(10000)", vim.inspect(text or 'hi')))
     child.lua("require('slopcode.events').drain()")
 end
 
@@ -129,6 +133,38 @@ describe('agent module', function()
         local count_after = child.lua_get('#require("slopcode.agent").messages()')
         MiniTest.expect.equality(count_after, 0)
     end)
+
+    it('stores thinking_blocks on the tool-call message, replays and saves them', function()
+        child.lua([[
+            _G.__queue = {
+                {
+                    content = '',
+                    reasoning = 'thinking ',
+                    thinking_blocks = { { type = 'thinking', thinking = 'thinking ', signature = 'sig-fake' } },
+                    tool_calls = { { id = 'call_1', type = 'function', ['function'] = { name = 'nope', arguments = '{}' } } },
+                    finish_reason = 'tool_calls',
+                },
+                { content = 'done', finish_reason = 'stop' },
+            }
+            require('slopcode.agent')
+        ]])
+        run_turn('hi')
+        -- second api call: [system, user, assistant (tool call), tool]
+        local replayed = child.lua_get('_G.__calls[2].messages[3].thinking_blocks')
+        MiniTest.expect.equality(#replayed, 1)
+        MiniTest.expect.equality(replayed[1].type, 'thinking')
+        MiniTest.expect.equality(replayed[1].thinking, 'thinking ')
+        MiniTest.expect.equality(replayed[1].signature, 'sig-fake')
+        local stored = child.lua_get("require('slopcode.agent').messages()[2].thinking_blocks")
+        MiniTest.expect.equality(stored[1].signature, 'sig-fake')
+        local saved = child.lua([[
+            local dir = require('slopcode.sessions').dir()
+            local files = vim.fn.readdir(dir)
+            return table.concat(vim.fn.readfile(dir .. '/' .. files[1]), '\n')
+        ]])
+        MiniTest.expect.no_equality(saved:find('sig-fake', 1, true), nil)
+        MiniTest.expect.no_equality(saved:find('<thinking_blocks>', 1, true), nil)
+    end)
 end)
 
 -----------------------------------------------------------------------
@@ -136,7 +172,7 @@ end)
 -----------------------------------------------------------------------
 
 describe('agent before_turn hooks', function()
-    it('hook receives ctx with base section, messages, model, parser, push', function()
+    it('hook receives ctx with base section, messages, model, push', function()
         child.lua([[
             require('slopcode.events').on('before_turn', function(ctx)
                 _G.__ctx = {
@@ -144,7 +180,6 @@ describe('agent before_turn hooks', function()
                     n_msgs = #ctx.messages,
                     first = ctx.messages[1].content,
                     model_id = ctx.model.id,
-                    has_parser = ctx.parser ~= nil,
                     has_push = type(ctx.push) == 'function',
                     has_session = type(ctx.session_id) == 'string',
                 }
@@ -156,9 +191,10 @@ describe('agent before_turn hooks', function()
         MiniTest.expect.equality(seen.n_msgs, 1)
         MiniTest.expect.equality(seen.first, 'hi')
         MiniTest.expect.equality(seen.model_id, 'm')
-        MiniTest.expect.equality(seen.has_parser, true)
         MiniTest.expect.equality(seen.has_push, true)
         MiniTest.expect.equality(seen.has_session, true)
+        MiniTest.expect.equality(child.lua_get('_G.__calls[1].tools[1].type'), 'function')
+        MiniTest.expect.equality(child.lua_get("_G.__calls[1].tools[1]['function'].name"), 'bash')
     end)
 
     it('ctx.section appends, replaces in place, removes, and no-ops on absent', function()
@@ -382,7 +418,6 @@ describe('setup wiring', function()
             local ctx = {
                 messages = messages,
                 model = { contextWindow = 100 },
-                parser = require('slopcode.parsers.openai_completions'),
                 section = function(name, text) section_names[#section_names + 1] = name end,
                 push = function(_, e) statuses[#statuses + 1] = e.content end,
             }
@@ -415,7 +450,6 @@ describe('setup wiring', function()
             require('slopcode.events').emit('before_turn', {
                 messages = messages,
                 model = { contextWindow = 100 },
-                parser = require('slopcode.parsers.openai_completions'),
                 section = function(name) section_names[#section_names + 1] = name end,
                 push = function(_, e) statuses[#statuses + 1] = e.content end,
             })
@@ -438,7 +472,6 @@ describe('setup wiring', function()
                 require('slopcode.events').emit('before_turn', {
                     messages = messages,
                     model = { contextWindow = 1500 },
-                    parser = require('slopcode.parsers.openai_completions'),
                     section = function() end,
                     push = function(_, e) pushed[#pushed + 1] = e.content end,
                 })
@@ -470,7 +503,6 @@ describe('setup wiring', function()
             require('slopcode.events').emit('before_turn', {
                 messages = messages,
                 model = { contextWindow = 1500 },
-                parser = require('slopcode.parsers.openai_completions'),
                 section = function() end,
                 push = function(_, e) pushed[#pushed + 1] = e.content end,
             })

@@ -30,8 +30,8 @@ end
 
 --- Run handlers for an event type now, in registration order.
 --- Handlers mutate `payload` in place; later handlers see earlier changes.
---- Runs in its own async task, so handlers may use the async fs/curl
---- helpers. Callers in a fast event must schedule onto the main loop first.
+--- Runs in its own async task, so handlers may use the async fs helpers.
+--- Callers in a fast event must schedule onto the main loop first.
 --- A throwing handler is reported as a status event and does not stop the rest.
 --- @param type string
 --- @param payload table

@@ -37,7 +37,7 @@ local function execute_tools(tool_calls)
         local fn = tc['function']
         local name = fn.name
         local args_json = fn.arguments or '{}'
-        local call_id = tc.call_id or tc.id or ''
+        local call_id = tc.id or ''
         local ok, args_decoded = pcall(vim.json.decode, args_json, { luanil = { object = true, array = true } })
 
         meta[i] = {
@@ -139,10 +139,9 @@ end
 --- @async
 --- Stream one turn from the API.
 --- @param model table
---- @param parser table
 --- @param system string
 --- @return table result
-local function stream_turn(model, parser, system)
+local function stream_turn(model, system)
     local api_messages = { { role = 'system', content = system } }
     for _, msg in ipairs(_messages) do
         local m = {}
@@ -160,9 +159,12 @@ local function stream_turn(model, parser, system)
     local tools = {}
     for name, tool in pairs(config.tools) do
         tools[#tools + 1] = {
-            name = name,
-            description = tool.description or '',
-            parameters = tool.parameters or { type = 'object', properties = {} },
+            type = 'function',
+            ['function'] = {
+                name = name,
+                description = tool.description or '',
+                parameters = tool.parameters or { type = 'object', properties = {} },
+            },
         }
     end
 
@@ -173,7 +175,6 @@ local function stream_turn(model, parser, system)
         max_tokens = config.clamp_output_tokens,
         reasoning_effort = config.reasoning_effort,
         model = model,
-        parser = parser,
         on_start = function(cancel)
             _cancel_fn = cancel
         end,
@@ -217,10 +218,11 @@ local function stream_turn(model, parser, system)
 
     if r.usage then
         _usage.requests = _usage.requests + 1
-        _usage.input = _usage.input + (r.usage.input_tokens or r.usage.prompt_tokens or r.usage.input or 0)
-        _usage.output = _usage.output + (r.usage.output_tokens or r.usage.completion_tokens or r.usage.output or 0)
-        _usage.cache_read = _usage.cache_read + (r.usage.cache_read_input_tokens or r.usage.cache_read or 0)
-        _usage.cache_write = _usage.cache_write + (r.usage.cache_creation_input_tokens or r.usage.cache_write or 0)
+        local details = r.usage.prompt_tokens_details or {}
+        _usage.input = _usage.input + (r.usage.prompt_tokens or 0)
+        _usage.output = _usage.output + (r.usage.completion_tokens or 0)
+        _usage.cache_read = _usage.cache_read + (details.cached_tokens or 0)
+        _usage.cache_write = _usage.cache_write + (details.cache_write_tokens or 0)
     end
 
     events.enqueue('stream_end', { result = r, error = r.error, aborted = r.aborted })
@@ -294,9 +296,9 @@ function M.run(user_text)
     events.enqueue('agent_start', { session_id = _session_id })
     _running = true
 
-    local model, parser = catalog.model()
-    if not model or not parser then
-        events.enqueue('status', { content = 'Error: No model/parser for: ' .. config.model })
+    local model = catalog.model()
+    if not model then
+        events.enqueue('status', { content = 'Error: No model for: ' .. config.model })
         events.enqueue('stream_end', {})
         events.enqueue('agent_end', {})
         _running = false
@@ -313,7 +315,6 @@ function M.run(user_text)
                 messages = _messages,
                 sections = { { name = 'base', text = config.system_prompt } },
                 model = model,
-                parser = parser,
                 session_id = _session_id,
                 push = events.enqueue,
             }
@@ -355,7 +356,7 @@ function M.run(user_text)
             end
 
             -- Stream one turn
-            local result = stream_turn(model, parser, prompt.build(ctx.sections))
+            local result = stream_turn(model, prompt.build(ctx.sections))
 
             -- Update usage
             events.enqueue('usage', {
@@ -385,6 +386,8 @@ function M.run(user_text)
                     role = 'assistant',
                     content = result.content ~= '' and result.content or nil,
                     reasoning_content = result.reasoning ~= '' and result.reasoning or nil,
+                    thinking_blocks = result.thinking_blocks and #result.thinking_blocks > 0 and result.thinking_blocks
+                        or nil,
                     tool_calls = result.tool_calls,
                 }
 
@@ -407,7 +410,7 @@ function M.run(user_text)
                     }
                 end
                 sessions.save(_messages, _session_id)
-            elseif result.finish_reason == 'incomplete' then
+            elseif result.finish_reason == 'length' then
                 -- try again
                 events.enqueue('status', { content = 'Stream ended unexpectedly, retrying...' })
             else
@@ -416,6 +419,8 @@ function M.run(user_text)
                     role = 'assistant',
                     content = result.content,
                     reasoning_content = result.reasoning ~= '' and result.reasoning or nil,
+                    thinking_blocks = result.thinking_blocks and #result.thinking_blocks > 0 and result.thinking_blocks
+                        or nil,
                 }
 
                 sessions.save(_messages, _session_id)

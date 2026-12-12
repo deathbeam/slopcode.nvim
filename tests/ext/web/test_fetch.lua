@@ -4,9 +4,8 @@
 
 local child = MiniTest.new_child_neovim()
 
--- ext.web shells out to `lynx` via vim.system, not curl, so stub `lynx`
--- on the child's PATH with an env-driven script (same technique as
--- tests/helpers.lua fake_curl for utils/curl).
+-- ext.web shells out to `lynx` via vim.system, so stub `lynx` on the
+-- child's PATH with an env-driven script.
 local fake_dir = vim.fn.tempname()
 local fake_lynx_path = fake_dir .. '/lynx'
 local SCRIPT = [[#!/bin/sh
@@ -40,7 +39,7 @@ local function run_fetch(args)
             local ok, result = pcall(handler, args)
             return ok, result
         end)
-        local ok, result = task:wait()
+        local ok, result = task:wait(10000)
         return { ok = ok, result = result }
     ]],
         vim.inspect(args)

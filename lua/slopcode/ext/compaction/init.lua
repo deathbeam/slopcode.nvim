@@ -84,7 +84,7 @@ local function serialize_messages(messages)
             end
             if msg.tool_calls and #msg.tool_calls > 0 then
                 for _, tc in ipairs(msg.tool_calls) do
-                    local fn = tc['function'] or tc
+                    local fn = tc['function']
                     tool_calls[#tool_calls + 1] = (fn.name or '') .. '(' .. (fn.arguments or '{}') .. ')'
                 end
             end
@@ -126,7 +126,7 @@ local function serialize_file_ops(messages)
     for _, msg in ipairs(messages) do
         if msg.role == 'assistant' and msg.tool_calls then
             for _, tc in ipairs(msg.tool_calls) do
-                local fn = tc['function'] or tc
+                local fn = tc['function']
                 local name = fn.name or ''
                 local ok, args =
                     pcall(vim.json.decode, fn.arguments or '{}', { luanil = { object = true, array = true } })
@@ -168,10 +168,9 @@ end
 
 --- @async
 --- @param messages table[]
---- @param opts { model: table, parser: table }
+--- @param opts { model: table }
 --- @return table[] compacted
 local function compact(messages, opts)
-    local parser = opts.parser
     local start = messages[1] and messages[1].role == 'system' and 2 or 1
     local end_idx = #messages - KEEP_RECENT
     if end_idx < start then
@@ -207,7 +206,7 @@ local function compact(messages, opts)
         { role = 'user', content = prompt_text },
     }, opts)
 
-    local summary = parser and parser.extract_content and parser.extract_content(response) or ''
+    local summary = response.content or ''
     if summary == '' then
         summary = 'Previous conversation compacted (summary unavailable).'
     else
@@ -231,7 +230,7 @@ local function before_turn(ctx)
         return
     end
     ctx.push('status', { content = 'Compacting context...' })
-    ctx.messages = compact(ctx.messages, { model = ctx.model, parser = ctx.parser })
+    ctx.messages = compact(ctx.messages, { model = ctx.model })
     ctx.push('status', { content = 'Context compacted' })
 end
 

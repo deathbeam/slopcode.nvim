@@ -11,7 +11,7 @@ local tmp_state
 local STUB = [[
     package.loaded['slopcode.api'] = {
         complete = function(messages, opts)
-            return { choices = { { message = { content = 'summary' } } } }
+            return { content = 'summary' }
         end,
         stream = function(messages, tools, opts)
             return { content = 'ok', finish_reason = 'stop' }
@@ -59,7 +59,6 @@ describe('compaction setup', function()
             require('slopcode.events').emit('before_turn', {
                 messages = messages,
                 model = { contextWindow = %d },
-                parser = require('slopcode.parsers.openai_completions'),
                 push = function(_, e) pushed[#pushed + 1] = e end,
             })
             return {
@@ -113,7 +112,6 @@ describe('compaction setup', function()
             require('slopcode.events').emit('before_turn', {
                 messages = messages,
                 model = { contextWindow = 100 },
-                parser = require('slopcode.parsers.openai_completions'),
                 push = function(_, e) pushed[#pushed + 1] = e.content end,
             })
             local n_compacting = 0
@@ -140,7 +138,6 @@ describe('compaction before_turn', function()
             local ctx = {
                 messages = messages,
                 model = { contextWindow = 128000 },
-                parser = require('slopcode.parsers.openai_completions'),
                 push = function(_, e) pushed[#pushed + 1] = e end,
             }
             require('slopcode.events').emit('before_turn', ctx)
@@ -161,7 +158,6 @@ describe('compaction before_turn', function()
             local ctx = {
                 messages = messages,
                 model = { contextWindow = 100 },
-                parser = require('slopcode.parsers.openai_completions'),
                 push = function(_, e) pushed[#pushed + 1] = e end,
             }
             require('slopcode.events').emit('before_turn', ctx)
