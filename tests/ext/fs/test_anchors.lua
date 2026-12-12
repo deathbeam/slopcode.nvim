@@ -4,9 +4,6 @@
 
 local child = MiniTest.new_child_neovim()
 local anchors = require('slopcode.ext.fs.anchors')
------------------------------------------------------------------------
--- Helpers
------------------------------------------------------------------------
 
 local function load_config()
     child.lua("require('slopcode.config')")
@@ -55,10 +52,6 @@ local function write_temp(path, content)
     child.lua(string.format("vim.fn.writefile(%s, '%s')", vim.inspect(lines), path))
 end
 
------------------------------------------------------------------------
--- Setup / Teardown
------------------------------------------------------------------------
-
 before_each(function()
     child.restart({ '-u', 'scripts/init.lua' })
 end)
@@ -66,10 +59,6 @@ end)
 after_each(function()
     child.stop()
 end)
-
------------------------------------------------------------------------
--- Tests: anchors module
------------------------------------------------------------------------
 
 describe('anchors module', function()
     it('hash is deterministic', function()
@@ -271,10 +260,6 @@ describe('anchors module', function()
     end)
 end)
 
------------------------------------------------------------------------
--- Tests: read tool with anchors
------------------------------------------------------------------------
-
 describe('read tool with anchors', function()
     it('returns lines with LINETAG§content prefix', function()
         load_config()
@@ -302,10 +287,6 @@ describe('read tool with anchors', function()
         MiniTest.expect.equality(content, 'hello world')
     end)
 end)
-
------------------------------------------------------------------------
--- Tests: edit tool (anchor-based)
------------------------------------------------------------------------
 
 describe('edit tool', function()
     it('replaces a single line using anchors', function()

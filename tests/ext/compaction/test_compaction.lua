@@ -19,10 +19,6 @@ local STUB = [[
     }
 ]]
 
------------------------------------------------------------------------
--- Setup / Teardown
------------------------------------------------------------------------
-
 before_each(function()
     tmp_state = vim.fn.tempname()
     vim.env.XDG_STATE_HOME = tmp_state
@@ -38,10 +34,6 @@ after_each(function()
         tmp_state = nil
     end
 end)
-
------------------------------------------------------------------------
--- Tests: threshold and setup
------------------------------------------------------------------------
 
 describe('compaction setup', function()
     --- Run the setup() hook on 8 messages of 400 chars (800 tokens at 0.25/char).
@@ -124,10 +116,6 @@ describe('compaction setup', function()
         MiniTest.expect.equality(info.n_pushed, 2)
     end)
 end)
-
------------------------------------------------------------------------
--- Tests: before_turn
------------------------------------------------------------------------
 
 describe('compaction before_turn', function()
     it('under the threshold leaves messages untouched and pushes nothing', function()

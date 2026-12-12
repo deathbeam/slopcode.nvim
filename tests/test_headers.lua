@@ -7,10 +7,6 @@ local child = MiniTest.new_child_neovim()
 
 local fake = require('tests.helpers').fake_litellm(child)
 
------------------------------------------------------------------------
--- Tests: headers.bearer
------------------------------------------------------------------------
-
 describe('headers.bearer', function()
     it('returns a Bearer header from the env var', function()
         vim.fn.setenv('SLOPECODE_TEST_HEADERS_TOKEN_SET', 'secret123')
@@ -23,10 +19,6 @@ describe('headers.bearer', function()
         MiniTest.expect.equality(out.Authorization, 'Bearer ')
     end)
 end)
-
------------------------------------------------------------------------
--- Tests: headers.merge
------------------------------------------------------------------------
 
 describe('headers.merge', function()
     it('passes messages through to functions (dot call)', function()
@@ -79,10 +71,6 @@ describe('headers.merge', function()
         MiniTest.expect.equality(next(out), nil)
     end)
 end)
-
------------------------------------------------------------------------
--- Tests: api.complete headers
------------------------------------------------------------------------
 
 describe('api.complete headers', function()
     before_each(function()

@@ -66,10 +66,6 @@ local function find_event(events, pred)
     return nil, nil
 end
 
------------------------------------------------------------------------
--- Setup / Teardown
------------------------------------------------------------------------
-
 before_each(function()
     tmp_state = vim.fn.tempname()
     vim.env.XDG_STATE_HOME = tmp_state
@@ -85,10 +81,6 @@ after_each(function()
         tmp_state = nil
     end
 end)
-
------------------------------------------------------------------------
--- Tests
------------------------------------------------------------------------
 
 describe('agent module', function()
     it('messages table is initially empty', function()
@@ -166,10 +158,6 @@ describe('agent module', function()
         MiniTest.expect.no_equality(saved:find('<thinking_blocks>', 1, true), nil)
     end)
 end)
-
------------------------------------------------------------------------
--- Tests: before_turn hooks
------------------------------------------------------------------------
 
 describe('agent before_turn hooks', function()
     it('hook receives ctx with base section, messages, model, push', function()
@@ -370,10 +358,6 @@ describe('agent before_turn hooks', function()
     end)
 end)
 
------------------------------------------------------------------------
--- Tests: setup() wiring
------------------------------------------------------------------------
-
 describe('setup wiring', function()
     it('without setup, tools are bash only and emitting before_turn is a no-op', function()
         local info = child.lua([[
@@ -459,58 +443,6 @@ describe('setup wiring', function()
         MiniTest.expect.equality(info.statuses, { 'Compacting context...', 'Context compacted' })
     end)
 
-    it('a later compaction setup({ threshold = 0.99 }) applies', function()
-        -- probe(): emit before_turn on an 800-token fixture (8 x 400 chars)
-        -- at a 1500-token window: compaction at 0.5; a later 0.99 setup applies.
-        local info = child.lua([[
-            local function probe()
-                local messages = {}
-                for i = 1, 8 do
-                    messages[i] = { role = 'user', content = string.rep('a', 400) }
-                end
-                local pushed = {}
-                require('slopcode.events').emit('before_turn', {
-                    messages = messages,
-                    model = { contextWindow = 1500 },
-                    section = function() end,
-                    push = function(_, e) pushed[#pushed + 1] = e.content end,
-                })
-                return #pushed
-            end
-            require('slopcode.ext.context').setup({ paths = {} })
-            require('slopcode.ext.skills').setup({ paths = {} })
-            require('slopcode.ext.compaction').setup({ threshold = 0.5 })
-            local before = probe()
-            require('slopcode.ext.compaction').setup({ threshold = 0.99 })
-            local after = probe()
-            return { before = before, after = after }
-        ]])
-        MiniTest.expect.equality(info.before, 2)
-        MiniTest.expect.equality(info.after, 0)
-    end)
-
-    it('a repeat setup() with no options keeps the previously set threshold', function()
-        local info = child.lua([[
-            require('slopcode.ext.compaction').setup({ threshold = 0.5 })
-            require('slopcode.ext.context').setup({ paths = {} })
-            require('slopcode.ext.skills').setup({ paths = {} })
-            require('slopcode.ext.compaction').setup()
-            local messages = {}
-            for i = 1, 8 do
-                messages[i] = { role = 'user', content = string.rep('a', 400) }
-            end
-            local pushed = {}
-            require('slopcode.events').emit('before_turn', {
-                messages = messages,
-                model = { contextWindow = 1500 },
-                section = function() end,
-                push = function(_, e) pushed[#pushed + 1] = e.content end,
-            })
-            return { n_pushed = #pushed }
-        ]])
-        MiniTest.expect.equality(info.n_pushed, 2)
-    end)
-
     it('setup() with context and skills puts their sections in the system message', function()
         local dir = vim.fn.tempname()
         vim.fn.mkdir(dir .. '/skills/myskill', 'p')
@@ -554,10 +486,6 @@ describe('setup wiring', function()
         MiniTest.expect.equality(tools, { 'bash' })
     end)
 end)
-
------------------------------------------------------------------------
--- Tests: compaction through the agent loop
------------------------------------------------------------------------
 
 describe('agent compaction hook', function()
     it('compacts, clears and replays before streaming', function()

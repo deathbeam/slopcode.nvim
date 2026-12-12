@@ -116,18 +116,10 @@ local function dispatch(event)
         stream_append(_buf, event.content)
     elseif t == 'reasoning_delta' and not quiet then
         stream_append(_buf, event.content)
-    elseif t == 'stream_start' then
-        -- nothing for now
-    elseif t == 'stream_end' then
-        -- nothing for now
     elseif t == 'content_start' then
         stream_append(_buf, '\n')
-    elseif t == 'content_end' then
-        -- nothing for now
     elseif t == 'reasoning_start' and not quiet then
         stream_append(_buf, '\n')
-    elseif t == 'reasoning_end' and not quiet then
-        -- nothing for now
     elseif t == 'tool_result' then
         stream_append(_buf, '\n')
         local start_lnum = vim.api.nvim_buf_get_mark(_buf, ':')[1] - 1

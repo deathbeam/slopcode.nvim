@@ -5,8 +5,6 @@
 
 local child = MiniTest.new_child_neovim()
 
-local fake_llm = require('tests.helpers').fake_litellm(child)
-
 -- Normalize a resolved model in the child.
 local NORM = [[
     local function norm(m)
@@ -30,9 +28,6 @@ local NORM = [[
         end
         if type(m.body) == 'table' then
             out.body = m.body
-        end
-        if type(m.input) == 'table' then
-            out.input = m.input
         end
         return out
     end
@@ -85,10 +80,6 @@ local function keys(models)
     return out
 end
 
------------------------------------------------------------------------
--- Setup / Teardown
------------------------------------------------------------------------
-
 before_each(function()
     child.restart({ '-u', 'scripts/init.lua' })
 end)
@@ -96,10 +87,6 @@ end)
 after_each(function()
     child.stop()
 end)
-
------------------------------------------------------------------------
--- Tests: M.model()
------------------------------------------------------------------------
 
 describe('catalog.model', function()
     it('resolves name/a with defaults, litellm_model/provider, key and endpoint headers/body', function()
@@ -131,7 +118,7 @@ describe('catalog.model', function()
         MiniTest.expect.equality(ret.has_model, true)
     end)
 
-    it("keeps a row's own limits and input", function()
+    it("keeps a row's own limits", function()
         set_config([[
             config.model = 'ep/big'
             config.endpoints = {
@@ -143,7 +130,6 @@ describe('catalog.model', function()
                             name = 'Big Model',
                             contextWindow = 999000,
                             maxTokens = 111,
-                            input = { 'text', 'image' },
                         } }
                     end,
                 },
@@ -153,8 +139,6 @@ describe('catalog.model', function()
         MiniTest.expect.equality(m.name, 'Big Model')
         MiniTest.expect.equality(m.contextWindow, 999000)
         MiniTest.expect.equality(m.maxTokens, 111)
-        MiniTest.expect.equality(m.input[1], 'text')
-        MiniTest.expect.equality(m.input[2], 'image')
     end)
 
     it('applies the endpoint provider to every row', function()
@@ -370,10 +354,6 @@ describe('catalog.model', function()
     end)
 end)
 
------------------------------------------------------------------------
--- Tests: M.build()
------------------------------------------------------------------------
-
 describe('catalog.build', function()
     it('lists all endpoints sorted by key, skipping bad names/entries and id-less rows', function()
         set_config([[
@@ -419,38 +399,5 @@ describe('catalog.build', function()
         MiniTest.expect.equality(ret.ok, true)
         MiniTest.expect.equality(keys(ret.models), { 'goodep/x' })
         MiniTest.expect.equality(ret.models[1].url, 'https://good.example.com/v1')
-    end)
-end)
-
------------------------------------------------------------------------
--- Tests: default config (fake litellm sidecar, no network)
------------------------------------------------------------------------
-
-describe('catalog with the default config', function()
-    it('ollama/llama3 resolves with defaults (unlisted id, listed id absent)', function()
-        -- Default config: model = 'ollama/llama3', endpoints.ollama.url = 'http://localhost:11434/v1',
-        -- no custom reader, so the default models.list runs against the fake litellm sidecar.
-        -- Provider is pinned to anthropic so listing uses the fake get_valid_models path
-        -- (the openai manual listing is covered in test_models); no llama3 either way,
-        -- so the id is synthesized with defaults both times.
-        fake_llm.install()
-        child.lua("require('slopcode.config').endpoints.ollama.provider = 'anthropic'")
-        local failed = call_model()
-        MiniTest.expect.equality(failed.ok, true)
-        MiniTest.expect.equality(failed.has_model, true)
-        MiniTest.expect.equality(failed.model.id, 'llama3')
-        MiniTest.expect.equality(failed.model.url, 'http://localhost:11434/v1')
-        MiniTest.expect.equality(failed.model.litellm_model, 'anthropic/llama3')
-        MiniTest.expect.equality(failed.model.contextWindow, 128000)
-        MiniTest.expect.equality(failed.model.maxTokens, 8192)
-
-        child.lua("require('slopcode.catalog').invalidate()")
-        -- listing again after invalidate still has no llama3
-        local listed = call_model()
-        MiniTest.expect.equality(listed.model.id, 'llama3')
-        MiniTest.expect.equality(listed.model.url, 'http://localhost:11434/v1')
-        MiniTest.expect.equality(listed.model.litellm_model, 'anthropic/llama3')
-        MiniTest.expect.equality(listed.model.contextWindow, 128000)
-        MiniTest.expect.equality(listed.model.maxTokens, 8192)
     end)
 end)

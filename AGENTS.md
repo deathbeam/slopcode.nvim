@@ -1,6 +1,6 @@
 # AGENTS.md — slopcode
 
-Neovim plugin: streaming AI chat with tool-use via openai-compatible `/chat/completions` and `/responses` endpoints.
+Neovim plugin: streaming AI chat with tool use through a Python litellm sidecar.
 
 ## Commands
 

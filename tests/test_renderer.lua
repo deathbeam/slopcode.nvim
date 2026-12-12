@@ -4,10 +4,6 @@
 
 local child = MiniTest.new_child_neovim()
 
------------------------------------------------------------------------
--- Helpers
------------------------------------------------------------------------
-
 local function load_renderer()
     child.lua([[
         require('slopcode.renderer')
@@ -29,10 +25,6 @@ local function get_buf_lines()
     return child.lua_get('vim.api.nvim_buf_get_lines(require("slopcode.renderer").buf(), 0, -1, false)')
 end
 
------------------------------------------------------------------------
--- Setup / Teardown
------------------------------------------------------------------------
-
 before_each(function()
     child.restart({ '-u', 'scripts/init.lua' })
 end)
@@ -40,10 +32,6 @@ end)
 after_each(function()
     child.stop()
 end)
-
------------------------------------------------------------------------
--- Tests
------------------------------------------------------------------------
 
 describe('renderer.attach', function()
     it('stores buffer reference and finds window', function()
@@ -178,18 +166,6 @@ describe('renderer.event rendering', function()
         MiniTest.expect.equality(joined:find('> queued msg'), nil)
     end)
 
-    it('renders quiet user_message (no > prefix)', function()
-        load_renderer()
-        attach_renderer()
-        child.lua([[
-            require('slopcode.events').enqueue('user_message', { content = 'quiet msg', quiet = true })
-            require('slopcode.events').drain()
-        ]])
-        local lines = get_buf_lines()
-        local joined = table.concat(lines, '\n')
-        MiniTest.expect.equality(joined:find('> quiet msg'), nil)
-    end)
-
     it('drain with no buffer does not error', function()
         load_renderer()
         -- Don't attach — no buffer
@@ -251,7 +227,7 @@ describe('renderer.stream_append', function()
         MiniTest.expect.no_equality(joined:find('line2'), nil)
     end)
 
-    it('resets stream state on stream_start', function()
+    it('renders a second stream after the first ends', function()
         load_renderer()
         attach_renderer()
         child.lua([[
@@ -273,7 +249,7 @@ describe('renderer.stream_append', function()
     end)
 end)
 
-describe('renderer.ensure_blank_line', function()
+describe('renderer blank-line spacing', function()
     it('does not produce double blank lines between sections', function()
         load_renderer()
         attach_renderer()

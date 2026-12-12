@@ -321,13 +321,7 @@ def run_stream(req_id, request, state):
     choices = get(built, "choices") or []
     choice = choices[0] if choices else None
     message = get(choice, "message") if choice is not None else None
-    usage_obj = get(built, "usage")
-    if usage_obj is None:
-        usage = None
-    elif callable(getattr(usage_obj, "model_dump", None)):
-        usage = plain(usage_obj.model_dump())
-    else:
-        usage = plain(usage_obj)
+    usage = plain(get(built, "usage"))
     content = get(message, "content") or ""
     thinking_blocks = plain(get(message, "thinking_blocks") or [])
     reasoning = get(message, "reasoning_content") or ""

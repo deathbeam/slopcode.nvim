@@ -4,10 +4,6 @@
 
 local child = MiniTest.new_child_neovim()
 
------------------------------------------------------------------------
--- Helpers
------------------------------------------------------------------------
-
 --- Run the vim tool handler inside async.run + pcall
 --- Returns: ok, result  (ok from pcall, result is the handler return or error string)
 local function run_handler(args)
@@ -28,10 +24,6 @@ local function run_handler(args)
     return ret.ok, ret.result
 end
 
------------------------------------------------------------------------
--- Setup / Teardown
------------------------------------------------------------------------
-
 before_each(function()
     child.restart({ '-u', 'scripts/init.lua' })
 end)
@@ -39,10 +31,6 @@ end)
 after_each(function()
     child.stop()
 end)
-
------------------------------------------------------------------------
--- Tests: vim tool
------------------------------------------------------------------------
 
 describe('vim tool', function()
     it('executes a vim command and returns output', function()

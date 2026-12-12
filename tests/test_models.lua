@@ -9,10 +9,6 @@ local child = MiniTest.new_child_neovim()
 local fake = require('tests.helpers').fake_litellm(child)
 local server = require('tests.helpers').fake_models_server()
 
------------------------------------------------------------------------
--- Helpers
------------------------------------------------------------------------
-
 --- Run `lister_lua(endpoint_lua)` inside async.run + pcall in the child.
 local function run_lister(lister_lua, endpoint_lua)
     local ret = child.lua(string.format(
@@ -40,16 +36,16 @@ local function run_list(endpoint_lua)
 end
 
 --- Python interpreter that can import httpx (a litellm dependency), for
---- the local-server test: the probe venv if present, else system python3.
+--- the local-server test. Returns the absolute python3 path, or nil.
 --- @return string?
 local function httpx_python()
-    local venv = vim.fn.fnamemodify('.pi/litellm-probe/venv/bin/python', ':p')
-    if vim.fn.executable(venv) == 1 then
-        return venv
+    local py = vim.fn.exepath('python3')
+    if py == '' then
+        return nil
     end
-    local res = vim.system({ 'python3', '-c', 'import httpx' }, { text = true }):wait()
+    local res = vim.system({ py, '-c', 'import httpx' }, { text = true }):wait()
     if res.code == 0 then
-        return 'python3'
+        return py
     end
     return nil
 end
@@ -82,10 +78,6 @@ end
 -- The openai manual listing is covered by the describes at the bottom.
 local EP = "{ url = 'https://example.com/v1', provider = 'anthropic' }"
 
------------------------------------------------------------------------
--- Setup / Teardown
------------------------------------------------------------------------
-
 before_each(function()
     child.restart({ '-u', 'scripts/init.lua' })
     fake.install()
@@ -95,10 +87,6 @@ after_each(function()
     server.stop()
     child.stop()
 end)
-
------------------------------------------------------------------------
--- Tests: M.list
------------------------------------------------------------------------
 
 describe('models.list', function()
     it('maps sidecar metadata, drops no-tools models, and keeps unknown ids bare', function()
@@ -148,10 +136,6 @@ describe('models.list', function()
     end)
 end)
 
------------------------------------------------------------------------
--- Tests: failure handling (never throws, returns {})
------------------------------------------------------------------------
-
 describe('failure handling', function()
     it('returns {} when the sidecar listing errors', function()
         local models = run_list("{ url = 'https://bad.example.com/v1', provider = 'anthropic' }")
@@ -176,10 +160,6 @@ describe('failure handling', function()
         MiniTest.expect.equality(#run_list('{ url = 42 }'), 0)
     end)
 end)
-
------------------------------------------------------------------------
--- Tests: catalog metadata through the default reader
------------------------------------------------------------------------
 
 describe('catalog with the default reader', function()
     local function catalog_model()
@@ -229,10 +209,6 @@ describe('catalog with the default reader', function()
     end)
 end)
 
------------------------------------------------------------------------
--- Tests: M.map
------------------------------------------------------------------------
-
 describe('M.map', function()
     it('mutates models through fn and drops models where fn returns nil', function()
         local models = run_lister(
@@ -250,10 +226,6 @@ describe('M.map', function()
         MiniTest.expect.equality(models[2].name, 'Renamed vendor/custom-1')
     end)
 end)
-
------------------------------------------------------------------------
--- Tests: manual openai listing, URL/headers as a pure function
------------------------------------------------------------------------
 
 describe('manual openai listing (pure)', function()
     it('builds the path-prefixed URL, sends api_key as bearer, and parses both shapes', function()
@@ -285,20 +257,10 @@ describe('manual openai listing (pure)', function()
     end)
 end)
 
------------------------------------------------------------------------
--- Tests: manual openai listing against a local 127.0.0.1 server
------------------------------------------------------------------------
-
 describe('manual openai listing (local server)', function()
     it('honours the api_base path, sends custom+bearer headers, and surfaces a 401', function()
-        -- The sidecar's openai branch needs httpx (a litellm dependency); the
-        -- fake-litellm test interpreter may not have it, so only run the live
-        -- server check when an httpx-capable python is available. URL/header
-        -- building is covered unconditionally by the pure test above.
         local py = httpx_python()
-        if not py then
-            return
-        end
+        MiniTest.expect.equality(py ~= nil, true)
         child.lua(string.format("require('slopcode.config').python = %q", py))
         local port = server.start()
         local base = 'http://127.0.0.1:' .. port

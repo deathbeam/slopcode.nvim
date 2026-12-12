@@ -85,25 +85,7 @@ Current working directory: ${CWD}]=],
     endpoints = {
         ollama = { url = 'http://localhost:11434/v1' },
         litellm = { url = 'http://localhost:4000/v1' },
-        -- opencode = { url = 'https://opencode.ai/zen/v1',
-        --     headers = require('slopcode.headers').bearer('OPENCODE_API_KEY') }
-        -- opencode_go = { url = 'https://opencode.ai/inference/go/v1',
-        --     headers = require('slopcode.headers').bearer('OPENCODE_API_KEY') }
-        -- mistral = { url = 'https://api.mistral.ai/v1', provider = 'mistral',
-        --     headers = require('slopcode.headers').bearer('MISTRAL_API_KEY') }
-        -- openrouter = { url = 'https://openrouter.ai/api/v1',
-        --     headers = require('slopcode.headers').bearer('OPENROUTER_API_KEY') }
-        -- anthropic = { url = 'https://api.anthropic.com', provider = 'anthropic',
-        --     headers = require('slopcode.headers').bearer('ANTHROPIC_API_KEY') }
-        -- inferhub = { url = 'https://api.inferhub.dev/v1',
-        --     headers = require('slopcode.headers').bearer('INFERHUB_API_KEY'),
-        --     models = require('slopcode.models').map(require('slopcode.models').list, function(m)
-        --         if m.id:find('claude', 1, true) then
-        --             m.provider = 'anthropic'
-        --             m.url = 'https://api.inferhub.dev'
-        --         end
-        --         return m
-        --     end) }
+        -- Endpoint examples: README.md, configuration section.
     },
 
     --- @type table<string, table> tool implementations that can be called by the model

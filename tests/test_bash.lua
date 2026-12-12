@@ -4,10 +4,6 @@
 
 local child = MiniTest.new_child_neovim()
 
------------------------------------------------------------------------
--- Helpers
------------------------------------------------------------------------
-
 --- Run the bash tool handler inside async.run + pcall
 --- Returns: ok, result  (ok from pcall, result is the handler return or error string)
 local function run_handler(args)
@@ -27,10 +23,6 @@ local function run_handler(args)
     return ret.ok, ret.result
 end
 
------------------------------------------------------------------------
--- Setup / Teardown
------------------------------------------------------------------------
-
 before_each(function()
     child.restart({ '-u', 'scripts/init.lua' })
 end)
@@ -38,10 +30,6 @@ end)
 after_each(function()
     child.stop()
 end)
-
------------------------------------------------------------------------
--- Tests: bash tool
------------------------------------------------------------------------
 
 describe('bash tool', function()
     it('executes a command and returns output', function()

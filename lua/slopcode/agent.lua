@@ -310,7 +310,6 @@ function M.run(user_text)
 
     local ok, err = pcall(function()
         while true do
-            -- Run before_turn hooks
             local ctx = {
                 messages = _messages,
                 sections = { { name = 'base', text = config.system_prompt } },
@@ -348,17 +347,14 @@ function M.run(user_text)
                 end
             end
 
-            -- Inject queued messages
             local queued = M.drain()
             for _, text in ipairs(queued) do
                 _messages[#_messages + 1] = { role = 'user', content = text }
                 events.enqueue('user_message', { content = text })
             end
 
-            -- Stream one turn
             local result = stream_turn(model, prompt.build(ctx.sections))
 
-            -- Update usage
             events.enqueue('usage', {
                 requests = _usage.requests,
                 input = _usage.input,
@@ -369,19 +365,15 @@ function M.run(user_text)
                 window = model.contextWindow,
             })
 
-            -- Handle result
             if result.aborted then
-                -- we aborted, done
                 events.enqueue('status', { content = 'Aborted' })
                 sessions.save(_messages, _session_id)
                 return
             elseif result.error then
-                -- error, we are done
                 events.enqueue('status', { content = 'Error: ' .. tostring(result.error) })
                 sessions.save(_messages, _session_id)
                 return
             elseif result.tool_calls and #result.tool_calls > 0 then
-                -- continue to next turn
                 _messages[#_messages + 1] = {
                     role = 'assistant',
                     content = result.content ~= '' and result.content or nil,
@@ -411,10 +403,8 @@ function M.run(user_text)
                 end
                 sessions.save(_messages, _session_id)
             elseif result.finish_reason == 'length' then
-                -- try again
                 events.enqueue('status', { content = 'Stream ended unexpectedly, retrying...' })
             else
-                -- store response message
                 _messages[#_messages + 1] = {
                     role = 'assistant',
                     content = result.content,
@@ -425,7 +415,6 @@ function M.run(user_text)
 
                 sessions.save(_messages, _session_id)
 
-                -- if messages arrived during streaming, continue; otherwise stop
                 local late = M.drain()
                 if #late == 0 then
                     break

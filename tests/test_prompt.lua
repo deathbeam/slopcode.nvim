@@ -7,10 +7,6 @@
 
 local child = MiniTest.new_child_neovim()
 
------------------------------------------------------------------------
--- Helpers
------------------------------------------------------------------------
-
 local tmp_state
 
 local function load_config()
@@ -22,10 +18,6 @@ local function write_temp(path, content)
     local lines = vim.split(content, '\n', { plain = true })
     child.lua(string.format("vim.fn.writefile(%s, '%s')", vim.inspect(lines), path))
 end
-
------------------------------------------------------------------------
--- Setup / Teardown
------------------------------------------------------------------------
 
 before_each(function()
     tmp_state = vim.fn.tempname()
@@ -41,10 +33,6 @@ after_each(function()
         tmp_state = nil
     end
 end)
-
------------------------------------------------------------------------
--- Tests: prompt.build(sections)
------------------------------------------------------------------------
 
 describe('prompt.build', function()
     it('returns empty string for empty sections', function()

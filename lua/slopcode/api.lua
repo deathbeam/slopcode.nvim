@@ -121,18 +121,12 @@ local function ensure_sidecar()
         end
     end
 
-    local env = vim.fn.environ()
-    if env.LITELLM_LOCAL_MODEL_COST_MAP == nil then
-        env.LITELLM_LOCAL_MODEL_COST_MAP = 'True'
-    end
-
     local proc
     local stdout_buf = ''
     local stderr_buf = ''
     local ok, err = pcall(vim.system, { python, script }, {
         text = true,
         stdin = true,
-        env = env,
         stdout = function(_, data)
             if not data then
                 return
@@ -209,23 +203,22 @@ end
 --- Litellm model string for a model table: explicit `litellm_model`, else
 --- `<provider>/<id>` with provider defaulting to 'openai'.
 --- @param model table
---- @param opts table
 --- @return string?
-local function litellm_model(model, opts)
+local function litellm_model(model)
     if type(model.litellm_model) == 'string' and model.litellm_model ~= '' then
         return model.litellm_model
     end
     if type(model.id) ~= 'string' or model.id == '' then
         return nil
     end
-    local provider = opts.provider or model.provider
+    local provider = model.provider
     if type(provider) ~= 'string' or provider == '' then
         provider = 'openai'
     end
     return provider .. '/' .. model.id
 end
 
---- Base URL for litellm, set by the catalog (`api_base`); `url` is accepted for hand-built models.
+--- Read `url` from catalog models and `api_base` from hand-built models.
 --- @param model table
 --- @return string?
 local function api_base(model)
@@ -243,7 +236,7 @@ end
 --- @return table?, string? request, error message
 local function build_request(messages, tools, opts)
     local model = opts.model
-    local name = litellm_model(model, opts)
+    local name = litellm_model(model)
     if not name then
         return nil, 'No model provided'
     end

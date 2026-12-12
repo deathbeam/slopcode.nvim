@@ -4,19 +4,11 @@
 
 local child = MiniTest.new_child_neovim()
 
------------------------------------------------------------------------
--- Helpers
------------------------------------------------------------------------
-
 local function load_modules()
     child.lua([[
         require('slopcode.events')
     ]])
 end
-
------------------------------------------------------------------------
--- Setup / Teardown
------------------------------------------------------------------------
 
 before_each(function()
     child.restart({ '-u', 'scripts/init.lua' })
@@ -25,10 +17,6 @@ end)
 after_each(function()
     child.stop()
 end)
-
------------------------------------------------------------------------
--- Tests
------------------------------------------------------------------------
 
 describe('events.subscribe', function()
     it('receives events from drain', function()

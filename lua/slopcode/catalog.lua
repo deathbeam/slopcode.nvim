@@ -30,13 +30,10 @@ local function resolve(name, m, endpoint)
     if out.maxTokens == nil then
         out.maxTokens = 8192
     end
-    -- temperature/reasoning_effort are always forwarded (drop_params protects models)
-    out.reasoning = nil
-    out.temperature = nil
     return out
 end
 
---- Load (and cache) the resolved model list for one endpoint. Never throws.
+--- Load (and cache) the resolved model list for one endpoint.
 --- @async
 --- @param name string
 --- @param endpoint table
@@ -65,7 +62,7 @@ local function load(name, endpoint)
     return models
 end
 
---- Resolve `config.model` (`<endpoint>/<upstream model id>`). Never throws.
+--- Resolve `config.model` (`<endpoint>/<upstream model id>`).
 --- @async
 --- @return table?
 function M.model()

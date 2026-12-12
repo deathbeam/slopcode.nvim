@@ -5,10 +5,6 @@
 local child = MiniTest.new_child_neovim()
 local anchors = require('slopcode.ext.fs.anchors')
 
------------------------------------------------------------------------
--- Helpers
------------------------------------------------------------------------
-
 local function load_config()
     child.lua("require('slopcode.config')")
 end
@@ -55,10 +51,6 @@ local function write_temp(path, content)
     child.lua(string.format("vim.fn.writefile(%s, '%s')", vim.inspect(lines), path))
 end
 
------------------------------------------------------------------------
--- Setup / Teardown
------------------------------------------------------------------------
-
 before_each(function()
     child.restart({ '-u', 'scripts/init.lua' })
 end)
@@ -66,10 +58,6 @@ end)
 after_each(function()
     child.stop()
 end)
-
------------------------------------------------------------------------
--- Tests: fs.lua error propagation
------------------------------------------------------------------------
 
 describe('fs error propagation', function()
     it('file not found from read is caught by pcall and returned as error string', function()
@@ -89,10 +77,6 @@ describe('fs error propagation', function()
         MiniTest.expect.no_equality(result:find('File not found'), nil)
     end)
 end)
-
------------------------------------------------------------------------
--- Tests: read tool
------------------------------------------------------------------------
 
 describe('read tool', function()
     it('reads a file from disk with anchor prefixes', function()
@@ -125,10 +109,6 @@ describe('read tool', function()
     end)
 end)
 
------------------------------------------------------------------------
--- Tests: write tool
------------------------------------------------------------------------
-
 describe('write tool', function()
     it('writes a new file to disk', function()
         load_config()
@@ -152,10 +132,6 @@ describe('write tool', function()
         MiniTest.expect.no_equality(result:find('Wrote to:'), nil)
     end)
 end)
-
------------------------------------------------------------------------
--- Tests: edit tool (anchor-based)
------------------------------------------------------------------------
 
 describe('edit tool', function()
     it('applies single anchor edit to file on disk', function()
@@ -218,10 +194,6 @@ describe('edit tool', function()
     end)
 end)
 
------------------------------------------------------------------------
--- Tests: ls tool
------------------------------------------------------------------------
-
 describe('ls tool', function()
     it('lists directory entries with type indicators', function()
         load_config()
@@ -241,10 +213,6 @@ describe('ls tool', function()
         MiniTest.expect.no_equality(result:find('not found'), nil)
     end)
 end)
-
------------------------------------------------------------------------
--- Tests: grep tool
------------------------------------------------------------------------
 
 describe('grep tool', function()
     it('finds matching lines', function()
@@ -268,10 +236,6 @@ describe('grep tool', function()
         MiniTest.expect.no_equality(result:find('No matches'), nil)
     end)
 end)
-
------------------------------------------------------------------------
--- Tests: find tool
------------------------------------------------------------------------
 
 describe('find tool', function()
     it('finds files matching glob pattern', function()
