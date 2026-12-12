@@ -1,5 +1,5 @@
 *slopcode.txt*
-                             For NVIM nightly    Last change: 2026 December 05
+                             For NVIM nightly    Last change: 2026 December 12
 
 ==============================================================================
 Table of Contents                                 *slopcode-table-of-contents*
